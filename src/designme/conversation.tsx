@@ -1,0 +1,2148 @@
+import {
+  Clipboard,
+  Easing,
+  Text,
+  View,
+  createMotion,
+  effect,
+  reduceMotion,
+  signal,
+  type JSX,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
+} from "nsh";
+import { Input } from "nsh/base";
+import {
+  Col,
+  Divider,
+  MenuRow,
+  Panel,
+  Pill,
+  Reveal,
+  Row,
+  Shimmer,
+  Spinner,
+  glyph,
+  toneColor,
+  type IconName,
+  type Tone,
+} from "../primitives";
+import { inkOn, ui } from "../theme";
+
+/* ================================================================ shared pieces */
+
+/** Text that reads its props inside its own JSX, so a signal passed here stays live. */
+function TT(props: {
+  size?: number;
+  weight?: number;
+  tone?: Tone;
+  color?: string;
+  mono?: boolean;
+  italic?: boolean;
+  caps?: boolean;
+  align?: "left" | "center" | "right" | "auto" | "justify" | "start" | "end";
+  style?: StyleProp<TextStyle>;
+  numberOfLines?: number;
+  onPress?: () => void;
+  children?: JSX.Element;
+}) {
+  return (
+    <Text
+      onPress={props.onPress}
+      style={[
+        {
+          fontFamily: props.mono ? ui().mono : ui().sans,
+          fontSize: props.size ?? 13,
+          fontWeight: props.weight ?? 400,
+          lineHeight: Math.round((props.size ?? 13) * 1.45),
+          color: props.color ?? toneColor(props.tone ?? "fg"),
+          fontStyle: props.italic ? "italic" : undefined,
+          textTransform: props.caps ? "uppercase" : undefined,
+          letterSpacing: props.caps ? 0.5 : undefined,
+          textAlign: props.align,
+          numberOfLines: props.numberOfLines,
+        },
+        props.style,
+      ]}
+    >
+      {props.children}
+    </Text>
+  );
+}
+
+/** A line glyph that follows a changing name or colour. */
+function Glyph(props: { name: IconName; size?: number; tone?: Tone; color?: string; style?: StyleProp<ViewStyle> }) {
+  return (
+    <Text
+      accessibilityElementsHidden
+      style={[
+        {
+          width: props.size ?? 16,
+          height: props.size ?? 16,
+          lineHeight: props.size ?? 16,
+          fontFamily: ui().sans,
+          fontSize: Math.round((props.size ?? 16) * 0.88),
+          color: props.color ?? toneColor(props.tone ?? "fg2"),
+          textAlign: "center",
+          textAlignVertical: "center",
+        },
+        props.style,
+      ]}
+    >
+      {glyph(props.name)}
+    </Text>
+  );
+}
+
+
+const hair = () => (ui().square ? ui().c.rail : ui().c.line);
+const pillButton = () => (ui().square ? undefined : 999);
+
+function Bubble(props: { children: JSX.Element; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View
+      style={[
+        {
+          alignSelf: "flex-end",
+          maxWidth: "85%",
+          paddingVertical: 9,
+          paddingHorizontal: 13,
+          borderRadius: ui().square ? 0 : ui().r.card,
+          backgroundColor: ui().square ? ui().c.chip : ui().c.hover,
+          boxShadow: ui().square ? `inset 0 0 0 1px ${ui().c.line}` : undefined,
+        },
+        props.style,
+      ]}
+    >
+      <Text style={{ fontFamily: ui().sans, fontSize: 14, lineHeight: 20, color: ui().c.fg }}>{props.children}</Text>
+    </View>
+  );
+}
+
+function ActionIcon(props: {
+  icon: IconName;
+  label: string;
+  active?: boolean;
+  activeBg?: string;
+  activeFg?: string;
+  disabled?: boolean;
+  size?: number;
+  onPress?: () => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const size = props.size ?? 28;
+  return (
+    <View
+      role="button"
+      accessibilityLabel={props.label}
+      focusable={!props.disabled}
+      onPress={props.disabled ? undefined : props.onPress}
+      style={[
+        {
+          width: size,
+          height: size,
+          alignItems: "center",
+          justifyContent: "center",
+          borderRadius: pillButton(),
+          backgroundColor: props.active ? props.activeBg ?? ui().c.accentBg : "transparent",
+          cursor: props.disabled ? "not-allowed" : props.onPress ? "pointer" : undefined,
+          transitionProperty: "background-color, color",
+          transitionDuration: ui().motion.fast,
+          transitionTimingFunction: ui().motion.ease,
+        },
+        props.style,
+      ]}
+      hoverStyle={props.disabled ? undefined : { backgroundColor: props.active ? props.activeBg ?? ui().c.accentBg : ui().c.row }}
+      activeStyle={props.disabled ? undefined : { backgroundColor: ui().c.rowOn }}
+      focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
+    >
+      <Text
+        accessibilityElementsHidden
+        style={{
+          width: Math.round(size * 0.53),
+          height: Math.round(size * 0.53),
+          lineHeight: Math.round(size * 0.53),
+          fontFamily: ui().sans,
+          fontSize: Math.round(size * 0.53 * 0.88),
+          textAlign: "center",
+          color: props.disabled ? ui().c.dis : props.active ? props.activeFg ?? ui().c.accentFg : ui().c.fg2,
+        }}
+      >
+        {glyph(props.icon)}
+      </Text>
+    </View>
+  );
+}
+
+/** The library's small pill button, built here so its label and disabled state follow their signals. */
+function Btn(props: {
+  children?: JSX.Element;
+  variant?: "primary" | "ghost" | "line";
+  size?: "sm" | "md";
+  icon?: IconName;
+  disabled?: boolean;
+  onPress?: () => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const height = props.size === "sm" ? 28 : 32;
+  const primary = props.variant === "primary";
+  return (
+    <View
+      role="button"
+      focusable={!props.disabled}
+      onPress={props.disabled ? undefined : props.onPress}
+      style={[
+        {
+          display: "flex",
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 7,
+          height,
+          paddingHorizontal: props.size === "sm" ? 11 : 14,
+          borderRadius: pillButton(),
+          backgroundColor: props.disabled
+            ? ui().c.disFill
+            : primary
+              ? ui().c.accent
+              : "transparent",
+          boxShadow: props.disabled
+            ? ui().shadow.softRing
+            : primary
+              ? undefined
+              : props.variant === "line"
+                ? `inset 0 0 0 1px ${hair()}`
+                : undefined,
+          cursor: props.disabled ? "not-allowed" : "pointer",
+          transitionProperty: "background-color, box-shadow",
+          transitionDuration: ui().motion.fast,
+          transitionTimingFunction: ui().motion.ease,
+        },
+        props.style,
+      ]}
+      hoverStyle={
+        props.disabled
+          ? undefined
+          : { backgroundColor: primary ? ui().c.accent2 : ui().c.row }
+      }
+      activeStyle={props.disabled ? undefined : { opacity: 0.86 }}
+      focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
+    >
+      <If when={props.icon !== undefined}>
+        <Text
+          accessibilityElementsHidden
+          style={{
+            width: 13,
+            height: 13,
+            lineHeight: 13,
+            fontFamily: ui().sans,
+            fontSize: 11,
+            textAlign: "center",
+            color: props.disabled ? ui().c.dis : primary ? ui().c.onAccent : ui().c.fg2,
+          }}
+        >
+          {glyph(props.icon ?? "check")}
+        </Text>
+      </If>
+      <Text
+        style={{
+          fontFamily: ui().sans,
+          fontSize: props.size === "sm" ? 12.5 : 13,
+          fontWeight: 500,
+          lineHeight: props.size === "sm" ? 24 : 26,
+          color: props.disabled ? ui().c.dis : primary ? ui().c.onAccent : ui().c.fg2,
+        }}
+      >
+        {props.children}
+      </Text>
+    </View>
+  );
+}
+
+/** A 28px icon button whose refresh glyph makes one turn when its tick changes. */
+function SpinButton(props: { tick: number; label: string; onPress: () => void }) {
+  return (
+    <Each of={[props.tick]} key={(n) => n}>
+      {() => (
+        <View
+          role="button"
+          accessibilityLabel={props.label}
+          focusable
+          onPress={props.onPress}
+          style={{
+            width: 28,
+            height: 28,
+            alignItems: "center",
+            justifyContent: "center",
+            borderRadius: pillButton(),
+            cursor: "pointer",
+          }}
+          hoverStyle={{ backgroundColor: ui().c.row }}
+          focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
+        >
+          <View
+            style={{
+              width: 15,
+              height: 15,
+              alignItems: "center",
+              justifyContent: "center",
+              animationName: props.tick > 0 && !reduceMotion() ? "spin" : "none",
+              animationDuration: 700,
+              animationTimingFunction: "ease",
+              animationIterationCount: 1,
+            }}
+          >
+            <Glyph name="refresh" size={15} tone="fg2" />
+          </View>
+        </View>
+      )}
+    </Each>
+  );
+}
+
+interface ParaWord {
+  text: string;
+  hl: boolean;
+  space: boolean;
+  spaceHl: boolean;
+}
+
+function paraWords(text: string, changed?: string): ParaWord[] {
+  const needle = changed ?? "";
+  const from = needle ? text.indexOf(needle) : -1;
+  const to = from < 0 ? -1 : from + needle.length;
+  const tokens = text.split(" ").filter(Boolean);
+  const out: ParaWord[] = [];
+  let p = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    const a = text.indexOf(tokens[i], p);
+    p = a + tokens[i].length;
+    const hl = from >= 0 && a < to && p > from;
+    out.push({ text: tokens[i], hl, space: i < tokens.length - 1, spaceHl: hl && p < to });
+  }
+  return out;
+}
+
+/* ================================================================ Live answer */
+
+export interface LiveSource {
+  n: number;
+  title: string;
+  detail?: string;
+  mark?: string;
+  color?: string;
+}
+
+interface LiveToken {
+  text: string;
+  cites: { n: number; rest: string }[];
+}
+
+function liveWords(text: string, streaming: boolean): LiveToken[] {
+  const toks = text.split(" ").filter(Boolean);
+  if (streaming && /^\[\d*$/.test(toks[toks.length - 1] ?? "")) toks.pop();
+  const out: LiveToken[] = [];
+  let pending: { n: number; rest: string }[] = [];
+  for (const tok of toks) {
+    const m = tok.match(/^\[(\d+)\](.*)$/);
+    if (m && out.length) {
+      pending = [...pending, { n: +m[1], rest: m[2] }];
+      out[out.length - 1].cites = pending;
+    } else {
+      pending = [];
+      out.push({ text: tok, cites: [] });
+    }
+  }
+  return out;
+}
+
+function LiveWord(props: {
+  word: LiveToken;
+  done: boolean;
+  active: number | null;
+  onHover: (n: number | null) => void;
+  onPick: (n: number) => void;
+}) {
+  const motion = createMotion({
+    initial: { opacity: 0 },
+    enter: {
+      keyframes: { opacity: [0, 1], translateY: [3, 0] },
+      duration: reduceMotion() ? 0 : ui().motion.slow,
+      easing: Easing.out(Easing.cubic),
+    },
+  });
+  return (
+    <Row gap={0} align="flex-end" style={[{ flexShrink: 0 }, motion.style]}>
+      <TT size={14} style={{ lineHeight: 23 }}>{props.word.text}</TT>
+      <Each of={props.word.cites} key="index">
+        {(c) => (
+          <Row gap={0} align="flex-end">
+            <View
+              role="button"
+              focusable={props.done}
+              accessibilityLabel={`Source ${c().n}`}
+              onPress={props.done ? () => props.onPick(c().n) : undefined}
+              onMouseEnter={props.done ? () => props.onHover(c().n) : undefined}
+              onMouseLeave={props.done ? () => props.onHover(null) : undefined}
+              style={{
+                minWidth: 17,
+                height: 17,
+                paddingHorizontal: 4,
+                marginLeft: 2,
+                marginRight: 2,
+                marginBottom: 3,
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: ui().r.tiny,
+                backgroundColor: props.active === c().n ? ui().c.accentBg : ui().c.hover,
+                cursor: props.done ? "pointer" : "default",
+                transitionProperty: "background-color",
+                transitionDuration: ui().motion.fast,
+                transitionTimingFunction: ui().motion.ease,
+              }}
+              hoverStyle={props.done ? { backgroundColor: ui().c.accentBg } : undefined}
+            >
+              <TT size={10.5} weight={500} tone={props.active === c().n ? "accentFg" : "fg2"} style={{ lineHeight: 17 }}>
+                {c().n}
+              </TT>
+            </View>
+            <TT size={14} style={{ lineHeight: 23 }}>{c().rest}</TT>
+          </Row>
+        )}
+      </Each>
+      <TT size={14} style={{ lineHeight: 23 }}>{" "}</TT>
+    </Row>
+  );
+}
+
+const LIVE_SOURCES: LiveSource[] = [
+  { n: 1, mark: "F", color: "#7314fa", title: "Funnel data", detail: "Amplitude, last 30 days" },
+  { n: 2, mark: "N", color: "#0963da", title: "Session notes", detail: "Notion, 8 interviews" },
+  { n: 3, mark: "S", color: "#ce1141", title: "Onboarding.fig", detail: "Figma, step 2" },
+];
+
+const FIRST_QUESTION = "Where are people dropping off in onboarding?";
+const FIRST_ANSWER =
+  "Most people leave at the workspace step [1]. It asks for a team name before anyone has made anything, and five of eight people in interviews paused there [2]. Moving it after the first project, and filling the name from the email domain, should help [3].";
+const FOLLOW_UPS = ["Show the drop-off by device", "Draft a fix for the workspace step"];
+const ALTERNATIVES: Record<string, string> = {
+  "Show the drop-off by device":
+    "On mobile the workspace step loses 41% [1], on desktop 23% [1]. Most of the mobile drop comes from the keyboard covering Continue [3].",
+  "Draft a fix for the workspace step":
+    "Ask for the team name after the first project, and fill it from the email domain so most people never type it [2]. On mobile, keep Continue above the keyboard [3].",
+};
+const THOUGHTS = [
+  "Read the funnel for the last 30 days",
+  "Matched the drop to the interview notes",
+  "Checked step 2 in Onboarding.fig",
+];
+
+export interface LiveAnswerProps {
+  question?: string;
+  answer?: string;
+  sources?: LiveSource[];
+  followUps?: string[];
+  alternatives?: Record<string, string>;
+}
+
+export function LiveAnswer(props: LiveAnswerProps = {}) {
+  const first = props.question ?? FIRST_QUESTION;
+  const base = props.answer ?? FIRST_ANSWER;
+  const sources = props.sources ?? LIVE_SOURCES;
+  const followUps = props.followUps ?? FOLLOW_UPS;
+  const alternatives = props.alternatives ?? ALTERNATIVES;
+
+  const question = signal(first);
+  const text = signal("");
+  const phase = signal<"thinking" | "answering" | "done">("thinking");
+  const hovered = signal<number | null>(null);
+  const pinned = signal<number | null>(null);
+  const listOpen = signal(false);
+  const thoughtsOpen = signal(false);
+  const rating = signal<"good" | "bad" | null>(null);
+  const copied = signal(false);
+
+  let timers: number[] = [];
+  const later = (ms: number, fn: () => void) => {
+    timers.push(setTimeout(fn, ms));
+  };
+  const clearTimers = () => {
+    for (const id of timers) clearTimeout(id);
+    timers = [];
+  };
+  const stop = () => {
+    clearTimers();
+    phase.set("done");
+  };
+  const start = (q: string) => {
+    clearTimers();
+    question.set(q);
+    text.set("");
+    phase.set("thinking");
+    hovered.set(null);
+    pinned.set(null);
+    listOpen.set(false);
+    rating.set(null);
+    thoughtsOpen.set(false);
+    copied.set(false);
+    const full = alternatives[q] ?? base;
+    later(760, () => {
+      phase.set("answering");
+      const tokens = full.split(" ");
+      let i = 0;
+      const tick = () => {
+        if (phase() !== "answering") return;
+        i += 1;
+        text.set(tokens.slice(0, i).join(" "));
+        if (i >= tokens.length) phase.set("done");
+        else later(44, tick);
+      };
+      later(60, tick);
+    });
+  };
+  effect(() => {
+    start(first);
+    return () => clearTimers();
+  });
+
+  const active = () => pinned() ?? hovered();
+  const activeSource = () => {
+    const n = active();
+    return n === null ? null : sources.find((s) => s.n === n) ?? null;
+  };
+  const plain = () => text().replace(/\s*\[\d+\]/g, "").replace(/\s+/g, " ").trim();
+  const copy = () => {
+    Clipboard.writeText(plain());
+    copied.set(true);
+    later(1500, () => copied.set(false));
+  };
+  const pick = (n: number) => {
+    const next = pinned() === n ? null : n;
+    pinned.set(next);
+    if (next !== null) listOpen.set(true);
+  };
+  const up = () => rating.set(rating() === "good" ? null : "good");
+  const down = () => rating.set(rating() === "bad" ? null : "bad");
+  const badge = (s: LiveSource) => (ui().style === "studio"
+    ? { background: ui().c.chip, color: ui().c.fg2, ring: `inset 0 0 0 1px ${ui().c.line}` }
+    : { background: s.color ?? ui().c.c1, color: "#ffffff", ring: undefined });
+
+  return (
+    <Col gap={14} style={{ width: "100%", maxWidth: 430, alignSelf: "center" }}>
+      <Bubble>{question()}</Bubble>
+
+      <If when={phase() === "thinking"}>
+        <Row gap={8}>
+          <Spinner size={13} />
+          <Shimmer style={{ lineHeight: 19 }}>Thinking</Shimmer>
+        </Row>
+      </If>
+
+      <If when={phase() !== "thinking"}>
+        <Row gap={8} align="center">
+          <View
+            role="button"
+            focusable
+            onPress={() => thoughtsOpen.set(!thoughtsOpen())}
+            style={{
+              display: "flex",
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+              paddingVertical: 2,
+              paddingHorizontal: 8,
+              marginLeft: -8,
+              borderRadius: pillButton(),
+              cursor: "pointer",
+            }}
+            hoverStyle={{ backgroundColor: ui().c.row }}
+          >
+            <TT size={13.5} tone="muted">3 steps · 2s</TT>
+            <Glyph
+              name="chevron-down"
+              size={11}
+              tone="muted"
+              style={{
+                transform: [{ rotate: thoughtsOpen() ? "180deg" : "0deg" }],
+                transitionProperty: "transform",
+                transitionDuration: ui().motion.fast,
+                transitionTimingFunction: ui().motion.ease,
+              }}
+            />
+          </View>
+          <View style={{ flex: 1 }} />
+          <Btn
+            size="sm"
+            variant="ghost"
+            icon={phase() === "answering" ? "stop" : "refresh"}
+            onPress={() => (phase() === "answering" ? stop() : start(question()))}
+          >
+            {phase() === "answering" ? "Stop" : "Ask again"}
+          </Btn>
+        </Row>
+      </If>
+
+      <If when={thoughtsOpen()}>
+        <View style={{ borderLeftWidth: 1, borderColor: hair(), paddingLeft: 12, display: "flex", flexDirection: "column", gap: 4 }}>
+          <Each of={THOUGHTS} key="index">
+            {(line) => <TT size={13} tone="muted">{line()}</TT>}
+          </Each>
+        </View>
+      </If>
+
+      <View style={{ display: "flex", flexDirection: "row", flexWrap: "wrap" }}>
+        <Each of={liveWords(text(), phase() !== "done")} key="index">
+          {(w) => (
+            <LiveWord
+              word={w()}
+              done={phase() === "done"}
+              active={active()}
+              onHover={(n) => hovered.set(n)}
+              onPick={pick}
+            />
+          )}
+        </Each>
+      </View>
+
+      <If when={activeSource()}>
+        {(s) => (
+          <Reveal>
+            <Panel pad={12} elevation="toast" style={{ alignSelf: "flex-start", maxWidth: 330, marginTop: -4 }}>
+              <Row gap={10}>
+                <View
+                  style={{
+                    width: 20,
+                    height: 20,
+                    borderRadius: ui().r.tiny,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: badge(s()).background,
+                    boxShadow: badge(s()).ring,
+                  }}
+                >
+                  <TT size={10} weight={500} color={badge(s()).color}>{s().mark ?? s().title.charAt(0)}</TT>
+                </View>
+                <Col gap={1} style={{ flex: 1 }}>
+                  <TT size={13} weight={500}>{s().title}</TT>
+                  <TT size={12} tone="muted">{s().detail}</TT>
+                </Col>
+                <Glyph name="external" size={13} tone="muted" />
+              </Row>
+            </Panel>
+          </Reveal>
+        )}
+      </If>
+
+      <If when={phase() === "done"}>
+        <Col gap={12}>
+          <Row gap={6} align="center">
+            <Row gap={2} style={{ marginLeft: -10 }}>
+              <ActionIcon icon={copied() ? "check" : "copy"} label={copied() ? "Copied to clipboard" : "Copy"} onPress={copy} active={copied()} activeFg={ui().c.okMark} />
+              <ActionIcon icon="thumb-up" label="Good answer" active={rating() === "good"} activeBg={ui().c.okBg} activeFg={ui().c.ok} onPress={up} />
+              <ActionIcon icon="thumb-down" label="Bad answer" active={rating() === "bad"} activeBg={ui().c.badBg} activeFg={ui().c.bad} onPress={down} />
+              <ActionIcon icon="refresh" label="Try again" onPress={() => start(question())} />
+            </Row>
+            <View style={{ flex: 1 }} />
+            <View
+              role="button"
+              focusable
+              accessibilityLabel={listOpen() ? "Hide sources" : "Show sources"}
+              onPress={() => listOpen.set(!listOpen())}
+              style={{
+                display: "flex",
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
+                height: 28,
+                paddingLeft: 6,
+                paddingRight: 9,
+                borderRadius: pillButton(),
+                backgroundColor: listOpen() ? ui().c.row : "transparent",
+                cursor: "pointer",
+                transitionProperty: "background-color",
+                transitionDuration: ui().motion.fast,
+              }}
+              hoverStyle={{ backgroundColor: ui().c.row }}
+            >
+              <Row gap={2}>
+                <Each of={sources} key="index">
+                  {(s) => (
+                    <View
+                      style={{
+                        width: 18,
+                        height: 18,
+                        borderRadius: ui().r.tiny,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        backgroundColor: badge(s()).background,
+                        boxShadow: badge(s()).ring,
+                      }}
+                    >
+                      <TT size={9.5} weight={500} color={badge(s()).color}>{s().mark ?? s().title.charAt(0)}</TT>
+                    </View>
+                  )}
+                </Each>
+              </Row>
+              <TT size={12.5} tone="fg2">{sources.length} sources</TT>
+              <Glyph
+                name="chevron-down"
+                size={11}
+                tone="muted"
+                style={{
+                  transform: [{ rotate: listOpen() ? "180deg" : "0deg" }],
+                  transitionProperty: "transform",
+                  transitionDuration: ui().motion.base,
+                  transitionTimingFunction: ui().motion.ease,
+                }}
+              />
+            </View>
+          </Row>
+
+          <If when={listOpen()}>
+            <Col gap={2} style={{ marginHorizontal: -8 }}>
+              <Each of={sources} key="index">
+                {(s) => (
+                  <View
+                    role="button"
+                    focusable
+                    onPress={() => pick(s().n)}
+                    onMouseEnter={() => hovered.set(s().n)}
+                    onMouseLeave={() => hovered.set(null)}
+                    style={{
+                      display: "flex",
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 10,
+                      paddingVertical: 7,
+                      paddingHorizontal: 8,
+                      borderRadius: ui().square ? 0 : ui().r.inner,
+                      backgroundColor: active() === s().n ? ui().c.row : "transparent",
+                      cursor: "pointer",
+                      transitionProperty: "background-color",
+                      transitionDuration: ui().motion.fast,
+                    }}
+                    hoverStyle={{ backgroundColor: ui().c.row }}
+                  >
+                    <View
+                      style={{
+                        width: 17,
+                        height: 17,
+                        borderRadius: ui().r.tiny,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        backgroundColor: active() === s().n ? ui().c.accentBg : ui().c.hover,
+                      }}
+                    >
+                      <TT size={10.5} weight={500} tone={active() === s().n ? "accentFg" : "fg2"}>{s().n}</TT>
+                    </View>
+                    <TT size={13} style={{ flexShrink: 0 }}>{s().title}</TT>
+                    <TT size={12} tone="muted" numberOfLines={1} style={{ flex: 1 }}>{s().detail}</TT>
+                    <Glyph name="external" size={11} tone="muted" />
+                  </View>
+                )}
+              </Each>
+            </Col>
+          </If>
+        </Col>
+      </If>
+
+      <If when={phase() === "done" && !listOpen()}>
+        <Col gap={6} align="flex-start">
+          <Each of={followUps} key="index">
+            {(q) => (
+              <View
+                role="button"
+                focusable
+                onPress={() => start(q())}
+                style={{
+                  display: "flex",
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                  paddingVertical: 6,
+                  paddingLeft: 10,
+                  paddingRight: 12,
+                  borderRadius: pillButton(),
+                  backgroundColor: ui().c.surface,
+                  boxShadow: `inset 0 0 0 1px ${hair()}`,
+                  cursor: "pointer",
+                }}
+                hoverStyle={{ boxShadow: `inset 0 0 0 1px ${ui().c.faint}` }}
+              >
+                <Glyph name="chevron-right" size={11} tone="muted" />
+                <TT size={13} tone="fg2">{q()}</TT>
+              </View>
+            )}
+          </Each>
+        </Col>
+      </If>
+
+    </Col>
+  );
+}
+
+export function LiveAnswerDemo() {
+  return (
+    <View style={{ width: "100%", maxWidth: 430, alignSelf: "center" }}>
+      <LiveAnswer />
+    </View>
+  );
+}
+
+/* ================================================================ Composer */
+
+export interface ComposerAttachment {
+  key: string;
+  label: string;
+  type?: string;
+}
+
+export interface ComposerOption {
+  value: string;
+  label?: string;
+  detail?: string;
+  icon?: IconName;
+}
+
+const CONTEXTS: ComposerOption[] = [
+  { value: "Pricing page", detail: "Figma · this file", icon: "folder" },
+  { value: "Onboarding.fig", detail: "Figma frame", icon: "file" },
+  { value: "Website repo", detail: "main branch", icon: "code" },
+];
+const MODES: ComposerOption[] = [
+  { value: "Chat", detail: "Answer only, change nothing", icon: "message" },
+  { value: "Plan", detail: "Propose steps before it starts", icon: "layers" },
+  { value: "Build", detail: "Change files on a new branch", icon: "tools" },
+];
+
+function clock(seconds: number) {
+  return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds) % 60).padStart(2, "0");
+}
+
+function ChipSelect(props: { icon: IconName; label: string; open: boolean; onPress: () => void }) {
+  return (
+    <View
+      role="button"
+      focusable
+      accessibilityLabel={props.label}
+      onPress={props.onPress}
+      style={{
+        display: "flex",
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        height: 32,
+        paddingHorizontal: 10,
+        borderRadius: pillButton(),
+        backgroundColor: props.open ? ui().c.row : "transparent",
+        boxShadow: props.open ? `inset 0 0 0 1px ${hair()}` : undefined,
+        cursor: "pointer",
+        transitionProperty: "background-color",
+        transitionDuration: ui().motion.fast,
+      }}
+      hoverStyle={{ backgroundColor: ui().c.row }}
+    >
+      <Text
+        accessibilityElementsHidden
+        style={{ width: 14, height: 14, lineHeight: 14, fontFamily: ui().sans, fontSize: 12, textAlign: "center", color: ui().c.muted }}
+      >
+        {glyph(props.icon)}
+      </Text>
+      <Text style={{ fontFamily: ui().sans, fontSize: 13, lineHeight: 20, color: ui().c.fg2 }}>{props.label}</Text>
+      <Text
+        accessibilityElementsHidden
+        style={{
+          width: 11,
+          height: 11,
+          lineHeight: 11,
+          fontFamily: ui().sans,
+          fontSize: 10,
+          textAlign: "center",
+          color: ui().c.muted,
+          transform: [{ rotate: props.open ? "180deg" : "0deg" }],
+          transitionProperty: "transform",
+          transitionDuration: ui().motion.base,
+          transitionTimingFunction: ui().motion.ease,
+        }}
+      >
+        {glyph("chevron-down")}
+      </Text>
+    </View>
+  );
+}
+
+export interface ComposerProps {
+  placeholder?: string;
+  defaultContext?: string;
+  defaultMode?: string;
+}
+
+export function Composer(props: ComposerProps = {}) {
+  const text = signal("");
+  const thread = signal<string[]>([]);
+  const attachments = signal<ComposerAttachment[]>([{ key: "brief", label: "brand-guide.pdf" }]);
+  const context = signal(props.defaultContext ?? "Pricing page");
+  const mode = signal(props.defaultMode ?? "Chat");
+  const menu = signal<"context" | "mode" | null>(null);
+  const listening = signal(false);
+  const seconds = signal(0);
+
+  effect(() => {
+    if (!listening()) return;
+    const id = setInterval(() => seconds.update((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  });
+
+  const modeOption = () => MODES.find((m) => m.value === mode()) ?? MODES[0];
+  const contextOption = () => CONTEXTS.find((c) => c.value === context()) ?? CONTEXTS[0];
+  const canSend = () => text().trim().length > 0;
+  const removeAttachment = (key: string) => attachments.update((list) => list.filter((f) => f.key !== key));
+  const addAttachment = () => {
+    if (attachments().some((f) => f.key === "shot")) return;
+    attachments.update((list) => [...list, { key: "shot", label: "hero-shot.png" }]);
+  };
+  const send = () => {
+    if (!canSend()) return;
+    thread.update((list) => [...list, text().trim()].slice(-2));
+    text.set("");
+    attachments.set([]);
+  };
+  const options = () => (menu() === "context" ? CONTEXTS : MODES);
+  const pick = (value: string) => {
+    if (menu() === "context") context.set(value);
+    else mode.set(value);
+    menu.set(null);
+  };
+  const startListening = () => {
+    seconds.set(0);
+    listening.set(true);
+  };
+
+  return (
+    <Col gap={12} style={{ width: "100%", maxWidth: 430, alignSelf: "center" }}>
+      <Each of={thread()} key="index">
+        {(message) => <Bubble>{message()}</Bubble>}
+      </Each>
+
+      <If when={ menu() !== null }>
+        <Panel pad={6} elevation="pop" radius={ui().r.inner} style={{ alignSelf: "flex-end", width: 270 }}>
+          <TT size={11} tone="muted" style={{ paddingHorizontal: 8, paddingTop: 4, paddingBottom: 4 }}>
+            {menu() === "context" ? "Working on" : "The agent may"}
+          </TT>
+          <Each of={options()} key="index">
+            {(option) => (
+              <MenuRow
+                icon={option().icon}
+                label={option().label ?? option().value}
+                detail={option().detail}
+                checked={(menu() === "context" ? context() : mode()) === option().value}
+                onPress={() => pick(option().value)}
+                style={{ height: 38 }}
+              />
+            )}
+          </Each>
+        </Panel>
+      </If>
+
+      <View
+        style={{
+          backgroundColor: ui().c.surface,
+          borderRadius: ui().r.box,
+          boxShadow: ui().shadow.card,
+          padding: 14,
+          display: "flex",
+          flexDirection: "column",
+          gap: 10,
+          transitionProperty: "box-shadow",
+          transitionDuration: ui().motion.fast,
+        }}
+      >
+        <If when={attachments().length > 0}>
+          <Row gap={6} wrap>
+            <Each of={attachments()} key={(f) => f.key}>
+              {(file) => (
+                <Row
+                  gap={6}
+                  style={{
+                    height: 26,
+                    paddingLeft: 8,
+                    paddingRight: 4,
+                    borderRadius: pillButton(),
+                    backgroundColor: ui().c.surface,
+                    boxShadow: `inset 0 0 0 1px ${hair()}`,
+                  }}
+                >
+                  <Glyph name="file" size={12} tone="muted" />
+                  <TT size={12.5}>{file().label}</TT>
+                  <ActionIcon icon="x" label={`Remove ${file().label}`} size={18} onPress={() => removeAttachment(file().key)} />
+                </Row>
+              )}
+            </Each>
+          </Row>
+        </If>
+
+        <Input
+          value={text()}
+          onChange={(e) => text.set(e.value)}
+          placeholder={listening() ? "Listening…" : props.placeholder ?? "Ask the design agent, or attach a frame"}
+          multiline
+          accessibilityLabel="Message"
+          onSubmit={() => send()}
+          style={{
+            width: "100%",
+            minHeight: 52,
+            maxHeight: 120,
+            fontFamily: ui().sans,
+            fontSize: 14,
+            lineHeight: 21,
+            color: ui().c.fg,
+            padding: 0,
+            backgroundColor: "transparent",
+            placeholderColor: ui().c.muted,
+            caretColor: ui().c.accent,
+          }}
+        />
+
+        <If
+          when={listening()}
+          else={
+            <Row gap={4}>
+              <ActionIcon icon="paperclip" label="Attach a file" size={32} onPress={addAttachment} />
+              <ChipSelect icon={contextOption().icon ?? "folder"} label={contextOption().value} open={menu() === "context"} onPress={() => menu.set(menu() === "context" ? null : "context")} />
+              <View style={{ flex: 1 }} />
+              <ChipSelect icon={modeOption().icon ?? "message"} label={modeOption().value} open={menu() === "mode"} onPress={() => menu.set(menu() === "mode" ? null : "mode")} />
+              <ActionIcon icon="mic" label="Dictate" size={32} onPress={startListening} />
+              <View
+                role="button"
+                accessibilityLabel="Send"
+                focusable={canSend()}
+                onPress={canSend() ? send : undefined}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 999,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: canSend() ? ui().c.accent : ui().c.disFill,
+                  flexShrink: 0,
+                  cursor: canSend() ? "pointer" : "not-allowed",
+                  transitionProperty: "background-color, opacity",
+                  transitionDuration: ui().motion.fast,
+                  transitionTimingFunction: ui().motion.ease,
+                }}
+                hoverStyle={canSend() ? { backgroundColor: ui().c.accent2 } : undefined}
+                activeStyle={{ opacity: 0.82 }}
+                focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
+              >
+                <Glyph name="arrow-up" size={15} color={canSend() ? ui().c.onAccent : ui().c.dis} />
+              </View>
+            </Row>
+          }
+        >
+          <Row gap={8}>
+            <View
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: 999,
+                backgroundColor: ui().c.badMark,
+                animationName: reduceMotion() ? "none" : "pulse",
+                animationDuration: 1600,
+                animationIterationCount: "infinite",
+              }}
+            />
+            <TT size={13}>Listening</TT>
+            <TT size={13} tone="muted" style={{ fontVariant: ["tabular-nums"] }}>{clock(seconds())}</TT>
+            <View style={{ flex: 1 }} />
+            <Pill size="sm" variant="ghost" onPress={() => listening.set(false)}>Cancel</Pill>
+            <Pill size="sm" variant="primary" onPress={() => listening.set(false)}>Done</Pill>
+          </Row>
+        </If>
+      </View>
+    </Col>
+  );
+}
+
+export function ComposerDemo() {
+  return <Composer />;
+}
+
+/* ================================================================ Answer action bar */
+
+export interface AnswerVersion {
+  text: string;
+  changed?: string;
+  meta?: string;
+}
+
+export interface AnswerActionBarProps {
+  question?: string;
+  versions?: AnswerVersion[];
+}
+
+const BAR_VERSIONS: AnswerVersion[] = [
+  {
+    text: "The annual plan is $144 a year, which saves 20% over paying monthly. Most teams break even in the second month.",
+    meta: "Sonnet 5.5 · 6.2s",
+  },
+  {
+    text: "The annual plan is $156 a year, so you save 21%, or $60 a year, over paying monthly. Most teams break even in the second month.",
+    changed: "21%, or $60 a year",
+    meta: "Sonnet 5.5 · 5.4s",
+  },
+];
+const BAR_REASONS = ["Wrong numbers", "Too long", "Not our tone", "Missed the brief"];
+
+function Waveform(props: { playing: boolean; color: string }) {
+  const heights = [6, 11, 8, 13, 5, 10];
+  return (
+    <Row gap={2} align="center" style={{ height: 15, paddingHorizontal: 2 }}>
+      {heights.map((h, i) => (
+        <View
+          style={{
+            width: 2.5,
+            height: h,
+            borderRadius: 2,
+            backgroundColor: props.color,
+            opacity: props.playing ? 1 : 0.5,
+            animationName: props.playing && !reduceMotion() ? "pulse" : "none",
+            animationDuration: 620 + i * 90,
+            animationDelay: i * 70,
+            animationIterationCount: "infinite",
+          }}
+        />
+      ))}
+    </Row>
+  );
+}
+
+export function AnswerActionBar(props: AnswerActionBarProps = {}) {
+  const versions = props.versions ?? BAR_VERSIONS;
+  const at = signal(0);
+  const rating = signal<"up" | "down" | null>(null);
+  const reason = signal("");
+  const copied = signal(false);
+  const reading = signal<"idle" | "playing" | "paused">("idle");
+  const elapsed = signal(0);
+  const spin = signal(0);
+  const current = () => versions[at()] ?? versions[0];
+  const words = () => current().text.split(" ").filter(Boolean).length;
+  const total = () => Math.max(1, Math.round(words() * 0.28));
+
+  effect(() => {
+    if (reading() !== "playing") return;
+    const id = setInterval(() => elapsed.update((t) => t + 0.25), 250);
+    return () => clearInterval(id);
+  });
+  effect(() => {
+    if (reading() === "playing" && elapsed() >= total()) {
+      reading.set("idle");
+      elapsed.set(0);
+    }
+  });
+
+  const goVersion = (next: number) => {
+    const last = versions.length - 1;
+    at.set(Math.max(0, Math.min(last, next)));
+    reading.set("idle");
+    elapsed.set(0);
+  };
+  const regenerate = () => {
+    spin.update((n) => n + 1);
+    reading.set("idle");
+    elapsed.set(0);
+    at.update((n) => (n + 1) % versions.length);
+  };
+  const copy = () => {
+    Clipboard.writeText(current().text);
+    copied.set(true);
+    setTimeout(() => copied.set(false), 1500);
+  };
+  const rate = (r: "up" | "down") => {
+    const next = rating() === r ? null : r;
+    rating.set(next);
+    if (next !== "down") reason.set("");
+  };
+  const toggleRead = () => {
+    if (reading() === "playing") reading.set("paused");
+    else if (reading() === "paused") reading.set("playing");
+    else {
+      elapsed.set(0);
+      reading.set("playing");
+    }
+  };
+
+  return (
+    <Col gap={12} style={{ width: "100%", maxWidth: 430, alignSelf: "center" }}>
+      <Bubble>{props.question ?? "How much does the annual plan save?"}</Bubble>
+
+      <View style={{ display: "flex", flexDirection: "row", flexWrap: "wrap" }}>
+        <Each of={paraWords(current().text, current().changed)} key={(w, i) => `${at()}:${i}`}>
+          {(w) => (
+            <TT
+              size={14}
+              style={{
+                lineHeight: 23,
+                backgroundColor: w().hl ? ui().c.hlOk : undefined,
+                borderRadius: 3,
+              }}
+            >
+              {w().text}
+              {w().space ? " " : ""}
+            </TT>
+          )}
+        </Each>
+      </View>
+
+      <Row gap={8} align="center" wrap>
+        <Row
+          gap={1}
+          align="center"
+          style={{
+            padding: 3,
+            borderRadius: pillButton(),
+            backgroundColor: ui().c.surface,
+            boxShadow: ui().shadow.card,
+          }}
+        >
+          <ActionIcon icon={copied() ? "check" : "copy"} label={copied() ? "Copied to clipboard" : "Copy"} active={copied()} activeFg={ui().c.okMark} onPress={copy} />
+          <SpinButton tick={spin()} label="Regenerate" onPress={regenerate} />
+          <If when={versions.length > 1}>
+            <Row gap={0} align="center">
+              <ActionIcon icon="chevron-left" label="Previous version" size={24} disabled={at() === 0} onPress={() => goVersion(at() - 1)} />
+              <TT size={12} tone="muted" style={{ minWidth: 32, textAlign: "center", fontVariant: ["tabular-nums"] }}>
+                {at() + 1} / {versions.length}
+              </TT>
+              <ActionIcon icon="chevron-right" label="Next version" size={24} disabled={at() === versions.length - 1} onPress={() => goVersion(at() + 1)} />
+            </Row>
+          </If>
+          <View style={{ width: 1, height: 16, backgroundColor: hair(), marginHorizontal: 4 }} />
+          <View
+            style={{
+              transform: [{ rotate: rating() === "up" ? "-8deg" : "0deg" }],
+              transitionProperty: "transform",
+              transitionDuration: ui().motion.base,
+              transitionTimingFunction: ui().motion.easePop,
+            }}
+          >
+            <ActionIcon icon="thumb-up" label="Good answer" active={rating() === "up"} activeBg={ui().c.okBg} activeFg={ui().c.ok} onPress={() => rate("up")} />
+          </View>
+          <View
+            style={{
+              transform: [{ rotate: rating() === "down" ? "-8deg" : "0deg" }],
+              transitionProperty: "transform",
+              transitionDuration: ui().motion.base,
+              transitionTimingFunction: ui().motion.easePop,
+            }}
+          >
+            <ActionIcon icon="thumb-down" label="Bad answer" active={rating() === "down"} activeBg={ui().c.badBg} activeFg={ui().c.bad} onPress={() => rate("down")} />
+          </View>
+          <View style={{ width: 1, height: 16, backgroundColor: hair(), marginHorizontal: 4 }} />
+          <View
+            role="button"
+            focusable
+            accessibilityLabel={reading() === "playing" ? "Pause reading" : "Read aloud"}
+            onPress={toggleRead}
+            style={{
+              display: "flex",
+              flexDirection: "row",
+              alignItems: "center",
+              height: 28,
+              paddingHorizontal: 7,
+              borderRadius: pillButton(),
+              backgroundColor: reading() !== "idle" ? ui().c.accentBg : "transparent",
+              cursor: "pointer",
+              transitionProperty: "background-color",
+              transitionDuration: ui().motion.fast,
+              transitionTimingFunction: ui().motion.ease,
+            }}
+            hoverStyle={{ backgroundColor: reading() !== "idle" ? ui().c.accentBg : ui().c.row }}
+          >
+            <Glyph name={reading() === "playing" ? "pause" : "play"} size={12} color={reading() !== "idle" ? ui().c.accentFg : ui().c.fg2} />
+            <View style={{ marginLeft: 5 }}>
+              <Waveform
+                playing={reading() === "playing"}
+                color={reading() !== "idle" ? ui().c.accentFg : ui().c.fg2}
+              />
+            </View>
+            <If when={reading() !== "idle"}>
+              <TT size={11.5} color={ui().c.accentFg} style={{ marginLeft: 7, fontVariant: ["tabular-nums"] }}>
+                {clock(elapsed())} / {clock(total())}
+              </TT>
+            </If>
+          </View>
+        </Row>
+        <TT size={12} tone="muted">{current().meta}</TT>
+      </Row>
+
+      <If when={rating() === "down"}>
+        <Reveal>
+          <Col gap={8} style={{ paddingVertical: 2 }}>
+            <TT size={13} weight={500}>What was off?</TT>
+            <Row gap={6} wrap>
+              <Each of={BAR_REASONS} key="index">
+                {(r) => {
+                  const on = () => reason() === r();
+                  return (
+                    <View
+                      role="button"
+                      focusable
+                      accessibilityState={{ selected: on() }}
+                      onPress={() => reason.set(on() ? "" : r())}
+                      style={{
+                        height: 24,
+                        paddingHorizontal: 9,
+                        justifyContent: "center",
+                        borderRadius: pillButton(),
+                        backgroundColor: on() ? ui().c.accentBg : ui().c.hover,
+                        cursor: "pointer",
+                        transitionProperty: "background-color, color",
+                        transitionDuration: ui().motion.fast,
+                      }}
+                      hoverStyle={{ backgroundColor: on() ? ui().c.accentBg : ui().c.press }}
+                    >
+                      <TT size={12} tone={on() ? "accentFg" : "fg2"}>{r()}</TT>
+                    </View>
+                  );
+                }}
+              </Each>
+            </Row>
+            <If when={reason() !== ""}>
+              <Row gap={6}>
+                <Glyph name="check" size={12} color={ui().c.okMark} />
+                <TT size={12.5} tone="muted">Noted · {reason()}</TT>
+              </Row>
+            </If>
+          </Col>
+        </Reveal>
+      </If>
+    </Col>
+  );
+}
+
+export function AnswerActionBarDemo() {
+  return <AnswerActionBar />;
+}
+
+/* ================================================================ Response versions */
+
+const RV_VERSIONS = [
+  "Most people leave at the workspace step. It asks for a team name before anyone has made anything, so five of eight interviews paused there.",
+  "The workspace step loses 41% on mobile. The keyboard covers Continue, so ask for the team name after the first project instead.",
+];
+
+export interface ResponseVersionsProps {
+  prompt?: string;
+  versions?: string[];
+}
+
+export function ResponseVersions(props: ResponseVersionsProps = {}) {
+  const versions = props.versions ?? RV_VERSIONS;
+  const at = signal(0);
+  const shown = signal(0);
+  const phase = signal<"idle" | "out" | "in">("idle");
+  const dir = signal(1);
+  const copied = signal(false);
+  const spin = signal(0);
+  const regens = signal(0);
+  const status = signal("");
+  let timers: number[] = [];
+  const later = (ms: number, fn: () => void) => {
+    timers.push(setTimeout(fn, ms));
+  };
+  effect(() => () => {
+    for (const id of timers) clearTimeout(id);
+  });
+
+  const move = (next: number) => {
+    if (phase() !== "idle" || next === at() || next < 0 || next >= versions.length) return;
+    dir.set(next > at() ? 1 : -1);
+    at.set(next);
+    phase.set("out");
+    later(reduceMotion() ? 0 : 150, () => {
+      shown.set(next);
+      phase.set("in");
+      later(20, () => phase.set("idle"));
+    });
+  };
+  const regenerate = () => {
+    if (phase() !== "idle") return;
+    spin.update((n) => n + 1);
+    regens.update((n) => n + 1);
+    status.set("Writing a new version");
+    later(1200, () => status.set(`${versions.length} versions · regenerated ${regens()}×`));
+    move(at() === versions.length - 1 ? 0 : at() + 1);
+  };
+  const copy = () => {
+    Clipboard.writeText(versions[shown()] ?? "");
+    copied.set(true);
+    later(1500, () => copied.set(false));
+  };
+  const tx = () => (phase() === "out" ? -dir() * 22 : phase() === "in" ? dir() * 22 : 0);
+  const opacity = () => (phase() === "out" ? 0 : 1);
+
+  return (
+    <Col gap={14} style={{ width: "100%", maxWidth: 430, alignSelf: "center" }}>
+      <Bubble>{props.prompt ?? "Why are people leaving onboarding?"}</Bubble>
+
+      <Col gap={8}>
+        <View
+          style={{
+            transform: [{ translateX: tx() }],
+            opacity: opacity(),
+            transitionProperty: "transform, opacity",
+            transitionDuration: phase() === "idle" ? ui().motion.base : ui().motion.exit,
+            transitionTimingFunction: ui().motion.ease,
+          }}
+        >
+          <View style={{ display: "flex", flexDirection: "row", flexWrap: "wrap" }}>
+            <Each of={paraWords(versions[shown()] ?? "")} key={(w, i) => `${shown()}:${i}`}>
+              {(w) => (
+                <TT size={14} style={{ lineHeight: 23 }}>
+                  {w().text}
+                  {w().space ? " " : ""}
+                </TT>
+              )}
+            </Each>
+          </View>
+        </View>
+
+        <Row gap={2} align="center" style={{ marginLeft: -6 }}>
+          <ActionIcon icon="chevron-left" label="Previous version" disabled={at() === 0 || phase() !== "idle"} onPress={() => move(at() - 1)} />
+          <TT size={12} tone="muted" style={{ minWidth: 34, textAlign: "center", fontVariant: ["tabular-nums"] }}>
+            {at() + 1} / {versions.length}
+          </TT>
+          <ActionIcon icon="chevron-right" label="Next version" disabled={at() === versions.length - 1 || phase() !== "idle"} onPress={() => move(at() + 1)} />
+          <SpinButton tick={spin()} label="Regenerate" onPress={regenerate} />
+          <ActionIcon icon={copied() ? "check" : "copy"} label={copied() ? "Copied to clipboard" : "Copy"} active={copied()} activeFg={ui().c.okMark} onPress={copy} />
+          <If when={status() !== ""}>
+            <If when={regens() > 0 && status() === "Writing a new version"}>
+              <Shimmer style={{ fontSize: 12, lineHeight: 18 }}>{status()}</Shimmer>
+            </If>
+            <If when={status() !== "Writing a new version"}>
+              <TT size={12} tone="muted" style={{ marginLeft: 4 }}>{status()}</TT>
+            </If>
+          </If>
+        </Row>
+      </Col>
+    </Col>
+  );
+}
+
+export function ResponseVersionsDemo() {
+  return <ResponseVersions />;
+}
+
+/* ================================================================ Model picker */
+
+export interface ModelOption {
+  id: string;
+  name: string;
+  mark: string;
+  color: string;
+  note: string;
+  speed: number;
+  quality: number;
+  cost: number;
+}
+
+const MODELS: ModelOption[] = [
+  { id: "sonnet", name: "Sonnet 5.5", mark: "S", color: "#0a66ff", note: "Balanced, the default for design work", speed: 4, quality: 4, cost: 3 },
+  { id: "haiku", name: "Haiku 4.5", mark: "H", color: "#00a23d", note: "Fast and cheap for small edits", speed: 5, quality: 3, cost: 1 },
+  { id: "opus", name: "Opus 4.5", mark: "O", color: "#7c4dff", note: "Deepest reasoning for hard problems", speed: 2, quality: 5, cost: 5 },
+];
+const EFFORTS = [
+  { label: "Off", detail: "Answers straight away" },
+  { label: "Low", detail: "Up to 2k thinking tokens" },
+  { label: "Medium", detail: "Up to 8k thinking tokens" },
+  { label: "High", detail: "Up to 24k thinking tokens" },
+];
+
+function Meter(props: { value: number; selected: boolean }) {
+  return (
+    <Row gap={2} style={{ width: 34 }}>
+      {[1, 2, 3, 4, 5].map((step) => (
+        <View
+          style={{
+            flex: 1,
+            height: 8,
+            borderRadius: ui().r.tiny,
+            backgroundColor: step <= props.value ? (props.selected ? ui().c.accentMark : ui().c.fg2) : ui().c.rail,
+            transitionProperty: "background-color",
+            transitionDuration: ui().motion.base,
+            transitionTimingFunction: ui().motion.ease,
+          }}
+        />
+      ))}
+    </Row>
+  );
+}
+
+export interface ModelPickerProps {
+  models?: ModelOption[];
+  defaultModel?: string;
+}
+
+export function ModelPicker(props: ModelPickerProps = {}) {
+  const models = props.models ?? MODELS;
+  const open = signal(true);
+  const model = signal(props.defaultModel ?? "sonnet");
+  const effort = signal(2);
+  const picked = () => models.find((m) => m.id === model()) ?? models[0];
+  const effortOption = () => EFFORTS[effort()] ?? EFFORTS[2];
+  const pick = (id: string) => {
+    model.set(id);
+    open.set(false);
+  };
+
+  return (
+    <Col gap={10} style={{ width: "100%", maxWidth: 420, alignSelf: "center" }}>
+      <If when={open()}>
+        <Reveal>
+          <Panel pad={6} elevation="pop" radius={ui().r.card} style={{ width: "100%" }}>
+            <Row gap={10} style={{ paddingHorizontal: 10, paddingTop: 6, paddingBottom: 2 }}>
+              <View style={{ width: 20 }} />
+              <View style={{ flex: 1 }} />
+              <TT size={10.5} tone="muted" align="center" style={{ width: 34 }}>Speed</TT>
+              <TT size={10.5} tone="muted" align="center" style={{ width: 34 }}>Quality</TT>
+              <TT size={10.5} tone="muted" align="center" style={{ width: 34 }}>Cost</TT>
+            </Row>
+
+            <Each of={models} key={(m) => m.id}>
+              {(option) => {
+                const selected = () => option().id === model();
+                return (
+                  <Row
+                    role="radio"
+                    accessibilityLabel={`${option().name}, ${option().note}`}
+                    accessibilityState={{ checked: selected() }}
+                    focusable
+                    onPress={() => pick(option().id)}
+                    gap={10}
+                    style={{
+                      paddingVertical: 8,
+                      paddingHorizontal: 10,
+                      borderRadius: ui().square ? 0 : ui().r.inner,
+                      backgroundColor: selected() ? ui().c.accentBg : "transparent",
+                      cursor: "pointer",
+                      transitionProperty: "background-color",
+                      transitionDuration: ui().motion.fast,
+                    }}
+                    hoverStyle={{ backgroundColor: selected() ? ui().c.accentBg : ui().c.row }}
+                  >
+                    <View
+                      style={{
+                        width: 20,
+                        height: 20,
+                        borderRadius: ui().square ? 0 : 6,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        backgroundColor: option().color,
+                        flexShrink: 0,
+                      }}
+                    >
+                      <TT size={11} weight={500} color={inkOn(option().color)}>{option().mark}</TT>
+                    </View>
+                    <Col gap={0} style={{ flex: 1 }}>
+                      <Row gap={6}>
+                        <TT size={13} weight={500}>{option().name}</TT>
+                        <If when={selected()}>
+                          <Glyph name="check" size={11} tone="accentFg" />
+                        </If>
+                      </Row>
+                      <TT size={12} tone="muted" numberOfLines={1}>{option().note}</TT>
+                    </Col>
+                    <Meter value={option().speed} selected={selected()} />
+                    <Meter value={option().quality} selected={selected()} />
+                    <Meter value={option().cost} selected={selected()} />
+                  </Row>
+                );
+              }}
+            </Each>
+
+            <Divider style={{ marginVertical: 6 }} />
+
+            <Row gap={8} style={{ paddingHorizontal: 10, paddingBottom: 4 }}>
+              <Glyph name="sparkles" size={13} tone="muted" />
+              <Col gap={0} style={{ flex: 1 }}>
+                <TT size={13} weight={500}>Thinking</TT>
+                <TT size={12} tone="muted">{effortOption().detail}</TT>
+              </Col>
+            </Row>
+            <Row gap={2} style={{ padding: 2, borderRadius: pillButton(), backgroundColor: ui().c.chip, alignSelf: "flex-start" }}>
+              <Each of={EFFORTS} key={(e) => e.label}>
+                {(e, i) => (
+                  <View
+                    role="button"
+                    accessibilityLabel={e().label}
+                    accessibilityState={{ selected: effort() === i() }}
+                    focusable
+                    onPress={() => effort.set(i())}
+                    style={{
+                      height: 26,
+                      paddingHorizontal: 11,
+                      borderRadius: pillButton(),
+                      justifyContent: "center",
+                      cursor: "pointer",
+                      backgroundColor: effort() === i() ? ui().c.surface : "transparent",
+                      boxShadow: effort() === i() ? "0 1px 2px rgba(0,0,0,0.08)" : undefined,
+                      transitionProperty: "background-color, box-shadow",
+                      transitionDuration: ui().motion.fast,
+                      transitionTimingFunction: ui().motion.ease,
+                    }}
+                    hoverStyle={{ backgroundColor: effort() === i() ? ui().c.surface : ui().c.hover }}
+                  >
+                    <TT size={12.5} tone={effort() === i() ? "fg" : "fg2"}>{e().label}</TT>
+                  </View>
+                )}
+              </Each>
+            </Row>
+          </Panel>
+        </Reveal>
+      </If>
+
+      <Row align="center">
+        <TT size={12.5} tone="muted">Model for this chat</TT>
+        <View style={{ flex: 1 }} />
+        <View
+          role="button"
+          accessibilityLabel="Choose a model"
+          accessibilityState={{ expanded: open() }}
+          focusable
+          onPress={() => open.set(!open())}
+          style={{
+            display: "flex",
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 7,
+            height: 32,
+            paddingLeft: 6,
+            paddingRight: 10,
+            borderRadius: pillButton(),
+            backgroundColor: ui().c.surface,
+            boxShadow: ui().shadow.card,
+            cursor: "pointer",
+          }}
+          hoverStyle={{ boxShadow: ui().shadow.lift }}
+        >
+          <View
+            style={{
+              width: 20,
+              height: 20,
+              borderRadius: ui().square ? 0 : 6,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: picked().color,
+            }}
+          >
+            <TT size={11} weight={500} color={inkOn(picked().color)}>{picked().mark}</TT>
+          </View>
+          <TT size={13} weight={500}>{picked().name}</TT>
+          <TT size={12.5} tone="muted">{effortOption().label}</TT>
+          <Glyph
+            name="chevron-down"
+            size={11}
+            tone="muted"
+            style={{
+              transform: [{ rotate: open() ? "180deg" : "0deg" }],
+              transitionProperty: "transform",
+              transitionDuration: ui().motion.base,
+              transitionTimingFunction: ui().motion.ease,
+            }}
+          />
+        </View>
+      </Row>
+
+      <Row gap={6} style={{ paddingHorizontal: 2 }}>
+        <Glyph name="check-circle" size={12} color={ui().c.okMark} />
+        <TT size={12.5} tone="muted">
+          Set for this chat: {picked().name}, {effortOption().label.toLowerCase()} thinking
+        </TT>
+      </Row>
+    </Col>
+  );
+}
+
+export function ModelPickerDemo() {
+  return <ModelPicker />;
+}
+
+/* ================================================================ Attachment tray */
+
+export interface TrayFile {
+  id: string;
+  name: string;
+  size: number;
+  progress: number;
+  detail?: string;
+}
+
+const TRAY_FILES: TrayFile[] = [
+  { id: "guide", name: "brand-guide.pdf", size: 1_800_000, progress: 100, detail: "12 pages" },
+  { id: "pricing", name: "pricing.csv", size: 84_000, progress: 100, detail: "48 rows" },
+  { id: "shot", name: "hero-shot.png", size: 640_000, progress: 34 },
+];
+
+function fileKind(name: string): { label: string; fg: string; bg: string } {
+  const ext = (name.split(".").pop() ?? "").toLowerCase();
+  if (ext === "pdf") return { label: "PDF", fg: ui().c.pr, bg: ui().c.prBg };
+  if (/png|jpg|jpeg|gif|webp|fig/.test(ext)) return { label: ext.slice(0, 3).toUpperCase(), fg: ui().c.pl, bg: ui().c.plBg };
+  if (/csv|xlsx/.test(ext)) return { label: "CSV", fg: ui().c.pm, bg: ui().c.pmBg };
+  return { label: ext.slice(0, 3).toUpperCase() || "TXT", fg: ui().c.pb, bg: ui().c.pbBg };
+}
+
+function fileBytes(bytes: number) {
+  return bytes > 1_000_000 ? (bytes / 1_000_000).toFixed(1) + " MB" : Math.max(1, Math.round(bytes / 1000)) + " KB";
+}
+
+export function AttachmentTray() {
+  const files = signal<TrayFile[]>(TRAY_FILES);
+  effect(() => {
+    const id = setInterval(() => {
+      files.update((list) => {
+        let changed = false;
+        const next = list.map((f) => {
+          if (f.progress >= 100) return f;
+          changed = true;
+          return { ...f, progress: Math.min(100, f.progress + 7) };
+        });
+        return changed ? next : list;
+      });
+    }, 180);
+    return () => clearInterval(id);
+  });
+
+  const readable = () => files().filter((f) => f.progress >= 100).length;
+  const addSample = () => {
+    files.update((list) => {
+      if (list.length === 0) return TRAY_FILES;
+      if (list.length >= 5) return list;
+      return [...list, { id: `note-${list.length}`, name: "interview-notes.md", size: 12_000, progress: 0 }];
+    });
+  };
+  const remove = (id: string) => files.update((list) => list.filter((f) => f.id !== id));
+
+  return (
+    <Col gap={14} style={{ width: "100%", maxWidth: 430, alignSelf: "center" }}>
+      <Panel pad={12} elevation="card">
+        <Col gap={8}>
+          <View
+            role="button"
+            accessibilityLabel="Drop files here"
+            focusable
+            onPress={addSample}
+            style={{
+              borderWidth: 1,
+              borderStyle: "dashed",
+              borderColor: ui().c.rail,
+              borderRadius: ui().r.inner,
+              paddingVertical: 12,
+              paddingHorizontal: 12,
+              alignItems: "center",
+              gap: 4,
+              cursor: "pointer",
+              transitionProperty: "background-color, border-color",
+              transitionDuration: ui().motion.fast,
+            }}
+            hoverStyle={{ backgroundColor: ui().c.wash, borderColor: ui().c.faint }}
+          >
+            <View
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: 999,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: ui().c.chip,
+                marginBottom: 2,
+              }}
+            >
+              <Glyph name="upload" size={14} tone="fg2" />
+            </View>
+            <TT size={13} weight={500}>Drop files here</TT>
+            <Row gap={4}>
+              <TT size={12} tone="muted">or</TT>
+              <TT size={12} tone="accentFg">add sample files</TT>
+            </Row>
+          </View>
+
+          <Col gap={2}>
+            <Each of={files()} key={(f) => f.id}>
+              {(file) => {
+                const kind = fileKind(file().name);
+                return (
+                  <Row gap={10} style={{ paddingVertical: 6, paddingHorizontal: 2 }}>
+                    <View
+                      style={{
+                        width: 30,
+                        height: 30,
+                        borderRadius: ui().r.inner,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        backgroundColor: kind.bg,
+                        flexShrink: 0,
+                      }}
+                    >
+                      <TT size={9.5} weight={500} color={kind.fg} style={{ letterSpacing: 0.2 }}>{kind.label}</TT>
+                    </View>
+                    <Col gap={3} style={{ flex: 1, minWidth: 0 }}>
+                      <TT size={13} numberOfLines={1}>{file().name}</TT>
+                      <Row gap={6}>
+                        <TT size={12} tone="muted" style={{ fontVariant: ["tabular-nums"] }}>
+                          {fileBytes(file().size)}
+                          {file().progress < 100 ? ` · ${file().progress}%` : file().detail ? ` · ${file().detail}` : ""}
+                        </TT>
+                        <View style={{ flex: 1 }} />
+                      </Row>
+                      <If when={file().progress < 100}>
+                        <View style={{ height: 2, borderRadius: 999, backgroundColor: ui().c.rail, overflow: "hidden", width: "100%" }}>
+                          <View
+                            style={{
+                              height: 2,
+                              width: "100%",
+                              borderRadius: 999,
+                              backgroundColor: kind.fg,
+                              transform: [{ scaleX: file().progress / 100 }],
+                              transformOrigin: "left",
+                              transitionProperty: "transform",
+                              transitionDuration: 180,
+                              transitionTimingFunction: "linear",
+                            }}
+                          />
+                        </View>
+                      </If>
+                    </Col>
+                    <If
+                      when={file().progress >= 100}
+                      else={<TT size={11} tone="muted" style={{ width: 34, textAlign: "right", fontVariant: ["tabular-nums"] }}>{file().progress}%</TT>}
+                    >
+                      <View
+                        style={{
+                          width: 16,
+                          height: 16,
+                          borderRadius: 999,
+                          alignItems: "center",
+                          justifyContent: "center",
+                          backgroundColor: ui().c.okMark,
+                          flexShrink: 0,
+                        }}
+                      >
+                        <Glyph name="check" size={10} color={ui().c.surface} />
+                      </View>
+                    </If>
+                    <ActionIcon icon="x" label={`Remove ${file().name}`} onPress={() => remove(file().id)} />
+                  </Row>
+                );
+              }}
+            </Each>
+          </Col>
+
+          <Row gap={6} style={{ minHeight: 18 }}>
+            <If when={readable() > 0}>
+              <Glyph name="check" size={12} tone="ok" />
+              <TT size={12.5} tone="muted">The agent can read {readable()} {readable() === 1 ? "file" : "files"} now</TT>
+            </If>
+            <If when={files().length === 0}>
+              <TT size={12.5} tone="muted">No files yet · add one above</TT>
+            </If>
+          </Row>
+        </Col>
+      </Panel>
+
+      <CompactComposer />
+    </Col>
+  );
+}
+
+function CompactComposer() {
+  const text = signal("");
+  const chip = signal(true);
+  const sent = signal(false);
+  const send = () => {
+    if (!text().trim()) return;
+    text.set("");
+    sent.set(true);
+    setTimeout(() => sent.set(false), 1800);
+  };
+  return (
+    <Col gap={6}>
+      <Row
+        gap={8}
+        style={{
+          backgroundColor: ui().c.surface,
+          borderRadius: ui().r.box,
+          boxShadow: ui().shadow.card,
+          paddingVertical: 8,
+          paddingHorizontal: 10,
+        }}
+      >
+        <Glyph name="paperclip" size={15} tone="muted" />
+        <If when={chip()}>
+          <Row
+            gap={5}
+            style={{
+              height: 24,
+              paddingLeft: 7,
+              paddingRight: 3,
+              borderRadius: pillButton(),
+              backgroundColor: ui().c.chip,
+            }}
+          >
+            <Glyph name="file" size={11} tone="muted" />
+            <TT size={11.5}>brand-guide.pdf</TT>
+            <ActionIcon icon="x" label="Remove attachment brand-guide.pdf" size={16} onPress={() => chip.set(false)} />
+          </Row>
+        </If>
+        <Input
+          value={text()}
+          onChange={(e) => text.set(e.value)}
+          placeholder="Ask about these files"
+          onSubmit={send}
+          accessibilityLabel="Ask about these files"
+          style={{
+            flex: 1,
+            fontFamily: ui().sans,
+            fontSize: 13,
+            color: ui().c.fg,
+            padding: 0,
+            backgroundColor: "transparent",
+            placeholderColor: ui().c.muted,
+            caretColor: ui().c.accent,
+          }}
+        />
+        <View
+          role="button"
+          accessibilityLabel="Send"
+          focusable
+          onPress={send}
+          style={{
+            width: 28,
+            height: 28,
+            borderRadius: 999,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: text().trim() ? ui().c.accent : ui().c.disFill,
+            cursor: "pointer",
+          }}
+          hoverStyle={{ backgroundColor: text().trim() ? ui().c.accent2 : ui().c.disFill }}
+        >
+          <Glyph name="arrow-up" size={13} color={text().trim() ? ui().c.onAccent : ui().c.dis} />
+        </View>
+      </Row>
+      <If when={sent()}>
+        <Row gap={6} style={{ paddingHorizontal: 4 }}>
+          <Glyph name="check" size={11} color={ui().c.okMark} />
+          <TT size={12} tone="muted">Sent to the agent</TT>
+        </Row>
+      </If>
+    </Col>
+  );
+}
+
+export function AttachmentTrayDemo() {
+  return <AttachmentTray />;
+}
+
+/* ================================================================ Feedback sheet */
+
+const FB_REASONS = ["Wrong spacing", "Ignored my tokens", "Too many changes", "Broke the layout"];
+
+function CheckBoxMark(props: { on: boolean }) {
+  return (
+    <View
+      style={{
+        width: 16,
+        height: 16,
+        borderRadius: ui().square ? 0 : 4,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: props.on ? ui().c.accent : ui().c.surface,
+        boxShadow: props.on ? undefined : `inset 0 0 0 1px ${ui().c.fieldLine}`,
+        transitionProperty: "background-color, box-shadow",
+        transitionDuration: ui().motion.fast,
+      }}
+    >
+      <If when={props.on}>
+        <Glyph name="check" size={11} color={ui().c.onAccent} />
+      </If>
+    </View>
+  );
+}
+
+export interface FeedbackSheetProps {
+  answer?: string;
+}
+
+export function FeedbackSheet(props: FeedbackSheetProps = {}) {
+  const rating = signal<"up" | "down" | null>(null);
+  const open = signal(false);
+  const picked = signal<string[]>([]);
+  const note = signal("");
+  const sending = signal(false);
+  const sent = signal(false);
+  const shouldSend = () => picked().length > 0 || note().trim().length > 0;
+  const toggle = (reason: string) => {
+    picked.update((list) => (list.includes(reason) ? list.filter((r) => r !== reason) : [...list, reason]));
+  };
+  const up = () => {
+    rating.set(rating() === "up" ? null : "up");
+    open.set(false);
+  };
+  const down = () => {
+    const on = rating() !== "down";
+    rating.set(on ? "down" : null);
+    open.set(on);
+    if (!on) picked.set([]);
+  };
+  const send = () => {
+    if (!shouldSend() || sending()) return;
+    sending.set(true);
+    setTimeout(() => {
+      sending.set(false);
+      open.set(false);
+      sent.set(true);
+    }, 750);
+  };
+  const again = () => {
+    rating.set(null);
+    open.set(false);
+    picked.set([]);
+    note.set("");
+    sent.set(false);
+  };
+
+  return (
+    <Col gap={8} style={{ width: "100%", maxWidth: 430, alignSelf: "center" }}>
+      <TT size={14} style={{ lineHeight: 22 }}>
+        {props.answer ?? "I tightened the hero spacing to 24px and swapped the CTA to the accent blue. The card grid now wraps at 720px."}
+      </TT>
+
+      <Row gap={2} align="center" style={{ marginLeft: -8 }}>
+        <View
+          style={{
+            transform: [{ rotate: rating() === "up" ? "-8deg" : "0deg" }],
+            transitionProperty: "transform",
+            transitionDuration: ui().motion.base,
+            transitionTimingFunction: ui().motion.easePop,
+          }}
+        >
+          <ActionIcon icon="thumb-up" label="Good answer" active={rating() === "up"} activeBg={ui().c.okBg} activeFg={ui().c.ok} onPress={up} />
+        </View>
+        <View
+          style={{
+            transform: [{ rotate: rating() === "down" ? "-8deg" : "0deg" }],
+            transitionProperty: "transform",
+            transitionDuration: ui().motion.base,
+            transitionTimingFunction: ui().motion.easePop,
+          }}
+        >
+          <ActionIcon icon="thumb-down" label="Bad answer" active={rating() === "down"} activeBg={ui().c.badBg} activeFg={ui().c.bad} onPress={down} />
+        </View>
+        <If when={rating() === "up"}>
+          <TT size={12.5} tone="muted" style={{ marginLeft: 6 }}>Thanks, noted</TT>
+        </If>
+      </Row>
+
+      <If when={open()}>
+        <Reveal>
+          <Panel pad={16} elevation="card">
+            <Col gap={10}>
+              <TT size={13.5} weight={500}>What went wrong?</TT>
+
+              <View style={{ display: "flex", flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                <Each of={FB_REASONS} key="index">
+                  {(reason) => {
+                    const on = () => picked().includes(reason());
+                    return (
+                      <Row
+                        role="checkbox"
+                        accessibilityLabel={reason()}
+                        accessibilityState={{ checked: on() }}
+                        focusable
+                        onPress={() => toggle(reason())}
+                        gap={8}
+                        style={{
+                          width: "48%",
+                          minWidth: 160,
+                          minHeight: 28,
+                          cursor: "pointer",
+                          paddingVertical: 2,
+                        }}
+                        hoverStyle={{ opacity: 0.82 }}
+                      >
+                        <CheckBoxMark on={on()} />
+                        <TT size={13} tone={on() ? "fg" : "fg2"}>{reason()}</TT>
+                      </Row>
+                    );
+                  }}
+                </Each>
+              </View>
+
+              <Input
+                value={note()}
+                onChange={(e) => note.set(e.value)}
+                placeholder="Anything else the agent should know"
+                accessibilityLabel="Anything else the agent should know"
+                multiline
+                style={{
+                  width: "100%",
+                  minHeight: 58,
+                  paddingVertical: 10,
+                  paddingHorizontal: 12,
+                  fontFamily: ui().sans,
+                  fontSize: 13.5,
+                  lineHeight: 20,
+                  color: ui().c.fg,
+                  backgroundColor: ui().c.surface,
+                  borderRadius: ui().r.field,
+                  boxShadow: `inset 0 0 0 1px ${ui().c.fieldLine}`,
+                  placeholderColor: ui().c.muted,
+                  caretColor: ui().c.accent,
+                }}
+              />
+
+              <View style={{ borderTopWidth: 1, borderColor: ui().c.line, paddingTop: 12, marginTop: 2 }}>
+                <Row gap={6}>
+                  <TT size={12} tone="muted" numberOfLines={1} style={{ flex: 1 }}>
+                    Shared with the agent for this project
+                  </TT>
+                  <Btn
+                    size="sm"
+                    variant="ghost"
+                    onPress={() => {
+                      open.set(false);
+                      rating.set(null);
+                      picked.set([]);
+                    }}
+                  >
+                    Cancel
+                  </Btn>
+                  <Btn size="sm" variant="primary" disabled={!shouldSend() || sending()} onPress={send}>
+                    {sending() ? "Sending…" : "Send"}
+                  </Btn>
+                </Row>
+              </View>
+            </Col>
+          </Panel>
+        </Reveal>
+      </If>
+
+      <If when={sent()}>
+        <Reveal>
+          <Row gap={8} style={{ paddingVertical: 2 }}>
+            <Glyph name="check" size={13} color={ui().c.okMark} />
+            <TT size={13} tone="fg2" style={{ flex: 1 }}>
+              Thanks. The agent will {picked().length > 0 ? "avoid this" : "use this"} next time in this project.
+            </TT>
+            <TT size={12} tone="accentFg" onPress={again} style={{ cursor: "pointer" }}>Rate again</TT>
+          </Row>
+        </Reveal>
+      </If>
+    </Col>
+  );
+}
+
+export function FeedbackSheetDemo() {
+  return <FeedbackSheet />;
+}

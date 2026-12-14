@@ -1,0 +1,791 @@
+import {
+  Animated,
+  Easing,
+  Text,
+  View,
+  createMotion,
+  createAnimatedValue,
+  effect,
+  signal,
+  reduceMotion,
+  type ColorValue,
+  type JSX,
+  type TextProps,
+  type TextStyle,
+  type ViewProps,
+  type ViewStyle,
+  type StyleProp,
+} from "nsh";
+import { Input } from "nsh/base";
+import { ui } from "./theme";
+
+/* ------------------------------------------------------------------ type */
+
+export type Tone =
+  | "fg" | "fg2" | "muted" | "faint" | "accent" | "accentFg" | "onAccent"
+  | "ok" | "warn" | "bad" | "ink" | "onInk" | "dis"
+  | "pb" | "pl" | "pm" | "pp" | "pr" | "py" | "pk" | "pt";
+
+export function toneColor(tone: Tone = "fg"): string {
+  const c = ui().c;
+  return c[tone] as string;
+}
+
+export interface TProps extends Omit<TextProps, "style" | "children"> {
+  size?: number;
+  weight?: TextStyle["fontWeight"];
+  tone?: Tone;
+  color?: ColorValue;
+  mono?: boolean;
+  italic?: boolean;
+  caps?: boolean;
+  align?: TextStyle["textAlign"];
+  style?: StyleProp<TextStyle>;
+  numberOfLines?: number;
+  children?: JSX.Element;
+}
+
+/** Text with designme's type defaults: 13pt Inter, 1.45 line height, fg. */
+export function T(props: TProps) {
+  const { size = 13, weight = 400, tone = "fg", color, mono, italic, caps, align, style, numberOfLines, children, ...rest } = props;
+  return (
+    <Text
+      {...rest}
+      style={[
+        {
+          fontFamily: mono ? ui().mono : ui().sans,
+          fontSize: size,
+          fontWeight: weight,
+          lineHeight: Math.round(size * 1.45),
+          color: color ?? toneColor(tone),
+          fontStyle: italic ? "italic" : undefined,
+          textTransform: caps ? "uppercase" : undefined,
+          letterSpacing: caps ? 0.5 : undefined,
+          textAlign: align,
+          numberOfLines,
+        },
+        style,
+      ]}
+    >
+      {children}
+    </Text>
+  );
+}
+
+export interface RowProps extends ViewProps {
+  gap?: number;
+  align?: ViewStyle["alignItems"];
+  justify?: ViewStyle["justifyContent"];
+  wrap?: boolean;
+}
+
+export function Row(props: RowProps) {
+  const { gap = 8, align = "center", justify, wrap, style, children, ...rest } = props;
+  return (
+    <View
+      {...rest}
+      style={[
+        { display: "flex", flexDirection: "row", alignItems: align, justifyContent: justify, gap, flexWrap: wrap ? "wrap" : undefined },
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
+
+export interface ColProps extends ViewProps {
+  gap?: number;
+  align?: ViewStyle["alignItems"];
+  justify?: ViewStyle["justifyContent"];
+}
+
+export function Col(props: ColProps) {
+  const { gap = 8, align, justify, style, children, ...rest } = props;
+  return (
+    <View
+      {...rest}
+      style={[{ display: "flex", flexDirection: "column", alignItems: align, justifyContent: justify, gap }, style]}
+    >
+      {children}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ icons */
+
+export type IconName =
+  | "check" | "x" | "plus" | "arrow-right" | "arrow-left" | "arrow-up" | "arrow-down"
+  | "arrow-up-right" | "chevron-down" | "chevron-right" | "chevron-left" | "chevron-up"
+  | "search" | "sparkles" | "spark" | "file" | "clock" | "dots" | "copy" | "refresh"
+  | "play" | "pause" | "stop" | "mic" | "paperclip" | "send" | "bell" | "message"
+  | "folder" | "calendar" | "chart" | "command" | "settings" | "lock" | "external"
+  | "user" | "users" | "tools" | "terminal" | "eye" | "trash" | "info" | "alert"
+  | "branch" | "layers" | "grid" | "filter" | "undo" | "star" | "zap" | "dollar"
+  | "code" | "link" | "history" | "cpu" | "database" | "shield" | "globe"
+  | "download" | "upload" | "volume" | "moon" | "sun" | "pin" | "flag" | "circle"
+  | "check-circle" | "x-circle" | "plus-circle" | "minus" | "sliders" | "activity"
+  | "corner" | "split" | "merge" | "thumb-up" | "thumb-down" | "bookmark" | "key";
+
+const GLYPH: Record<IconName, string> = {
+  check: "✓", x: "✕", plus: "+", "arrow-right": "→", "arrow-left": "←", "arrow-up": "↑",
+  "arrow-down": "↓", "arrow-up-right": "↗", "chevron-down": "▾", "chevron-right": "›",
+  "chevron-left": "‹", "chevron-up": "▴", search: "⌕", sparkles: "✦", spark: "✦", file: "▤",
+  clock: "◷", dots: "⋯", copy: "⧉", refresh: "⟳", play: "▶", pause: "❚❚", stop: "■",
+  mic: "◉", paperclip: "⌁", send: "↑", bell: "◔", message: "▢", folder: "▣",
+  calendar: "▦", chart: "▥", command: "⌘", settings: "⚙", lock: "▮", external: "↗",
+  user: "●", users: "◉", tools: "⚒", terminal: "❯", eye: "◉", trash: "⌫", info: "i",
+  alert: "!", branch: "⑂", layers: "≡", grid: "⊞", filter: "▽", undo: "↶", star: "★",
+  zap: "↯", dollar: "$", code: "</>", link: "∞", history: "↺", cpu: "▩", database: "▤",
+  shield: "◇", globe: "⊕", download: "↓", upload: "↑", volume: "◖", moon: "◐", sun: "☀",
+  pin: "⌖", flag: "⚑", circle: "○", "check-circle": "◉", "x-circle": "⊗",
+  "plus-circle": "⊕", minus: "−", sliders: "☷", activity: "⌁", corner: "↳", split: "⑂",
+  merge: "⤵", "thumb-up": "↑", "thumb-down": "↓", bookmark: "▮", key: "⚿",
+};
+
+export interface IconProps {
+  name: IconName;
+  size?: number;
+  tone?: Tone;
+  color?: ColorValue;
+  style?: StyleProp<ViewStyle>;
+}
+
+/** A line icon at the design system's stroke weight; the terminal gets a glyph. */
+export function Icon(props: IconProps) {
+  const { name, size = 16, tone = "fg2", color, style } = props;
+  const glyph = GLYPH[name] ?? "·";
+  return (
+    <Text
+      accessibilityElementsHidden
+      style={[
+        {
+          width: size,
+          height: size,
+          lineHeight: size,
+          fontFamily: ui().sans,
+          fontSize: Math.round(size * 0.88),
+          color: color ?? toneColor(tone),
+          textAlign: "center",
+          textAlignVertical: "center",
+        },
+        style,
+      ]}
+    >
+      {glyph}
+    </Text>
+  );
+}
+
+/* ------------------------------------------------------------------ surfaces */
+
+export interface PanelProps extends ViewProps {
+  pad?: number;
+  elevation?: "card" | "pop" | "toast" | "none";
+  radius?: number;
+  tone?: "surface" | "raised" | "stage" | "strip" | "wash";
+}
+
+export function Panel(props: PanelProps) {
+  const { pad = 16, elevation = "card", radius, tone = "surface", style, children, ...rest } = props;
+  return (
+    <View
+      {...rest}
+      style={[
+        {
+          backgroundColor: ui().c[tone],
+          borderRadius: radius ?? ui().r.card,
+          boxShadow: elevation === "none" ? undefined : ui().shadow[elevation],
+          padding: pad,
+        },
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
+
+export interface PillProps extends ViewProps {
+  variant?: "primary" | "line" | "soft" | "ghost" | "warn" | "ink" | "accent";
+  size?: "sm" | "md";
+  icon?: IconName;
+  trailing?: IconName;
+  disabled?: boolean;
+  onPress?: () => void;
+  style?: StyleProp<ViewStyle>;
+  textStyle?: StyleProp<TextStyle>;
+  children?: JSX.Element;
+}
+
+export function Pill(props: PillProps) {
+  const { variant = "line", size = "md", icon, trailing, disabled, onPress, style, textStyle, children, ...rest } = props;
+  const h = size === "sm" ? 28 : 32;
+  const pad = size === "sm" ? 11 : 14;
+  const fs = size === "sm" ? 12.5 : 13;
+  const fgColor = () => {
+    const c = ui().c;
+    if (disabled) return c.dis;
+    if (variant === "primary" || variant === "accent") return c.onAccent;
+    if (variant === "ink") return c.onInk;
+    if (variant === "warn") return c.warn;
+    if (variant === "ghost") return c.fg2;
+    return c.fg;
+  };
+  const fill = () => {
+    const c = ui().c;
+    if (disabled) return { backgroundColor: c.disFill, boxShadow: ui().shadow.softRing };
+    switch (variant) {
+      case "primary": case "accent": return { backgroundColor: c.accent, boxShadow: undefined };
+      case "ink": return { backgroundColor: c.ink, boxShadow: undefined };
+      case "soft": return { backgroundColor: c.soft, boxShadow: ui().shadow.softRing };
+      case "warn": return { backgroundColor: c.warnBg, boxShadow: undefined };
+      case "ghost": return { backgroundColor: "transparent", boxShadow: undefined };
+      default: return { backgroundColor: c.surface, boxShadow: `inset 0 0 0 1px ${ui().square ? c.rail : c.line}` };
+    }
+  };
+  return (
+    <View
+      {...rest}
+      role="button"
+      focusable={!disabled}
+      onPress={disabled ? undefined : onPress}
+      style={[
+        {
+          display: "flex", flexDirection: "row", alignItems: "center", justifyContent: "center",
+          gap: 7, height: h, paddingHorizontal: pad, borderRadius: ui().r.pill,
+          cursor: disabled ? "not-allowed" : onPress ? "pointer" : undefined,
+        },
+        fill(),
+        style,
+      ]}
+      hoverStyle={disabled || !onPress ? undefined : variant === "primary" || variant === "accent"
+        ? { backgroundColor: ui().c.accent2 }
+        : { backgroundColor: variant === "ghost" ? ui().c.row : ui().c.row }}
+      activeStyle={disabled ? undefined : { opacity: 0.86 }}
+      focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
+    >
+      {icon ? <Icon name={icon} size={14} color={fgColor()} /> : null}
+      <T size={fs} weight={500} color={fgColor()} style={textStyle}>{children}</T>
+      {trailing ? <Icon name={trailing} size={13} tone={disabled ? "dis" : "muted"} /> : null}
+    </View>
+  );
+}
+
+export interface IconButtonProps extends ViewProps {
+  icon: IconName;
+  size?: number;
+  variant?: "ghost" | "fill" | "on";
+  label?: string;
+  disabled?: boolean;
+  onPress?: () => void;
+}
+
+export function IconButton(props: IconButtonProps) {
+  const { icon, size = 30, variant = "ghost", label, disabled, onPress, style, ...rest } = props;
+  const fgColor = () => {
+    const c = ui().c;
+    if (disabled) return c.dis;
+    if (variant === "on") return c.accentFg;
+    return c.fg2;
+  };
+  const box = () => {
+    const c = ui().c;
+    if (disabled) return { backgroundColor: "transparent" };
+    if (variant === "fill") return { backgroundColor: c.soft, boxShadow: ui().shadow.softRing };
+    if (variant === "on") return { backgroundColor: c.accentBg };
+    return { backgroundColor: "transparent" };
+  };
+  return (
+    <View
+      {...rest}
+      role="button"
+      accessibilityLabel={label}
+      focusable={!disabled}
+      onPress={disabled ? undefined : onPress}
+      style={[
+        { width: size, height: size, borderRadius: ui().r.pill, alignItems: "center", justifyContent: "center", display: "flex" },
+        box(),
+        style,
+      ]}
+      hoverStyle={disabled ? undefined : { backgroundColor: variant === "on" ? ui().c.accentBg : ui().c.row }}
+      activeStyle={{ opacity: 0.7 }}
+      focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
+    >
+      <Icon name={icon} size={Math.round(size * 0.53)} color={fgColor()} />
+    </View>
+  );
+}
+
+export interface ChipProps extends ViewProps {
+  active?: boolean;
+  size?: "sm" | "md";
+  tone?: Tone;
+  onPress?: () => void;
+  style?: StyleProp<ViewStyle>;
+  children?: JSX.Element;
+}
+
+export function Chip(props: ChipProps) {
+  const { active, size = "md", tone, onPress, style, children, ...rest } = props;
+  const h = size === "sm" ? 24 : 30;
+  return (
+    <View
+      {...rest}
+      role={onPress ? "button" : undefined}
+      focusable={!!onPress}
+      onPress={onPress}
+      style={[
+        {
+          display: "flex", flexDirection: "row", alignItems: "center", gap: 6,
+          height: h, paddingHorizontal: size === "sm" ? 9 : 12, borderRadius: ui().r.pill,
+          backgroundColor: active ? ui().c.surface : ui().c.row,
+          boxShadow: active ? `inset 0 0 0 1px ${ui().c.rail}` : undefined,
+          cursor: onPress ? "pointer" : undefined,
+        },
+        style,
+      ]}
+      hoverStyle={onPress ? { backgroundColor: active ? ui().c.surface : ui().c.hover } : undefined}
+      activeStyle={{ opacity: 0.8 }}
+      focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
+    >
+      <T size={size === "sm" ? 12 : 13} tone={tone ?? (active ? "fg" : "fg2")} style={{ lineHeight: h }}>{children}</T>
+    </View>
+  );
+}
+
+export interface TagProps extends ViewProps {
+  tone?: "neutral" | "b" | "l" | "m" | "p" | "r" | "y" | "k" | "t" | "ok" | "warn" | "bad";
+  style?: StyleProp<ViewStyle>;
+  children?: JSX.Element;
+}
+
+export function Tag(props: TagProps) {
+  const { tone = "neutral", style, children, ...rest } = props;
+  const fgColor = () => {
+    const c = ui().c;
+    switch (tone) {
+      case "b": return c.pb;
+      case "l": return c.pl;
+      case "m": return c.pm;
+      case "p": return c.pp;
+      case "r": return c.pr;
+      case "y": return c.py;
+      case "k": return c.pk;
+      case "t": return c.pt;
+      case "ok": return c.ok;
+      case "warn": return c.warn;
+      case "bad": return c.bad;
+      default: return c.fg2;
+    }
+  };
+  const bgColor = () => {
+    const c = ui().c;
+    switch (tone) {
+      case "b": return c.pbBg;
+      case "l": return c.plBg;
+      case "m": return c.pmBg;
+      case "p": return c.ppBg;
+      case "r": return c.prBg;
+      case "y": return c.pyBg;
+      case "k": return c.pkBg;
+      case "t": return c.ptBg;
+      case "ok": return c.okBg;
+      case "warn": return c.warnBg;
+      case "bad": return c.badBg;
+      default: return c.chip;
+    }
+  };
+  return (
+    <View
+      {...rest}
+      style={[
+        {
+          display: "flex", flexDirection: "row", alignItems: "center", gap: 4,
+          height: 20, paddingHorizontal: 7, borderRadius: ui().r.tag, alignSelf: "flex-start",
+        },
+        { backgroundColor: bgColor() },
+        style,
+      ]}
+    >
+      <T size={11.5} weight={500} color={fgColor()} caps={ui().square}>{children}</T>
+    </View>
+  );
+}
+
+export function Kbd(props: { children: JSX.Element; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[{ minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 4, backgroundColor: ui().c.chip, alignItems: "center", justifyContent: "center", display: "flex" }, props.style]}>
+      <T size={11} tone="fg2" mono style={{ lineHeight: 18 }}>{props.children}</T>
+    </View>
+  );
+}
+
+const AVATAR_COLORS = ["b", "l", "r", "k", "m", "t", "y", "p"] as const;
+
+export function Avatar(props: { initials: string; size?: number; color?: (typeof AVATAR_COLORS)[number]; image?: string; style?: StyleProp<ViewStyle> }) {
+  const { initials, size = 22, color = "b", style } = props;
+  const fill = () => {
+    const c = ui().c;
+    switch (color) {
+      case "l": return [c.pl, "#ffffff"];
+      case "r": return [c.pr, "#ffffff"];
+      case "k": return [c.pk, "#ffffff"];
+      case "m": return ["#27cf86", "#052616"];
+      case "t": return ["#28c9d8", "#042428"];
+      case "y": return ["#e9ac1a", "#2a1d03"];
+      case "p": return ["#fda154", "#301804"];
+      default: return ["#126fe6", "#ffffff"];
+    }
+  };
+  return (
+    <View style={[{ width: size, height: size, borderRadius: 999, alignItems: "center", justifyContent: "center", display: "flex", flexShrink: 0 }, { backgroundColor: fill()[0] }, style]}>
+      <T size={Math.round(size * 0.45)} weight={500} color={fill()[1]} style={{ lineHeight: size }}>{initials}</T>
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ feedback */
+
+export function Spinner(props: { size?: number; color?: string; duration?: number }) {
+  const { size = 12, color, duration = 800 } = props;
+  return (
+    <View
+      style={{
+        width: size, height: size, borderRadius: 999, borderWidth: 1.5,
+        borderColor: color ?? ui().c.fg, borderRightColor: "transparent",
+        animationName: "spin", animationDuration: duration, animationIterationCount: "infinite",
+        animationTimingFunction: "linear", flexShrink: 0,
+      }}
+    />
+  );
+}
+
+export function LiveDot(props: { color?: string; size?: number }) {
+  const { color, size = 6 } = props;
+  return (
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+      <View style={{ width: size, height: size, borderRadius: 999, backgroundColor: color ?? ui().c.muted }} />
+      <View
+        style={{
+          position: "absolute", width: size, height: size, borderRadius: 999,
+          backgroundColor: color ?? ui().c.muted, opacity: 0.35,
+          animationName: "ping", animationDuration: 1800, animationIterationCount: "infinite",
+        }}
+      />
+    </View>
+  );
+}
+
+export function ProgressBar(props: { value: number; height?: number; color?: string; track?: string; style?: StyleProp<ViewStyle> }) {
+  const { value, height = 4, color, track, style } = props;
+  return (
+    <View style={[{ height, borderRadius: 999, backgroundColor: track ?? ui().c.rail, overflow: "hidden", width: "100%" }, style]}>
+      <View style={{ height, width: `${Math.max(0, Math.min(100, value))}%`, borderRadius: 999, backgroundColor: color ?? ui().c.accentMark }} />
+    </View>
+  );
+}
+
+export function Divider(props: { style?: StyleProp<ViewStyle> }) {
+  return <View style={[{ height: 1, backgroundColor: ui().c.line, width: "100%" }, props.style]} />;
+}
+
+export function SectionLabel(props: { children: JSX.Element; style?: StyleProp<TextStyle> }) {
+  return <T size={11} weight={500} tone="muted" caps style={[{ letterSpacing: 0.7 }, props.style]}>{props.children}</T>;
+}
+
+/* ------------------------------------------------------------------ fields */
+
+export interface FieldProps {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  icon?: IconName;
+  multiline?: boolean;
+  onSubmit?: () => void;
+  style?: StyleProp<ViewStyle>;
+  inputStyle?: StyleProp<TextStyle>;
+  trailing?: JSX.Element;
+  accessibilityLabel?: string;
+}
+
+export function Field(props: FieldProps) {
+  const { value, onChange, placeholder, icon, multiline, onSubmit, style, inputStyle, trailing, accessibilityLabel } = props;
+  return (
+    <View
+      style={[
+        {
+          display: "flex", flexDirection: "row", alignItems: multiline ? "flex-start" : "center",
+          gap: 8, minHeight: multiline ? 64 : 40, paddingHorizontal: 12, paddingVertical: multiline ? 10 : 0,
+          backgroundColor: ui().c.surface, borderRadius: multiline ? ui().r.box : ui().r.field,
+          boxShadow: `inset 0 0 0 1px ${ui().c.fieldLine}`,
+        },
+        style,
+      ]}
+    >
+      {icon ? <Icon name={icon} size={15} tone="muted" /> : null}
+      <Input
+        value={value}
+        onChange={(e) => onChange(e.value)}
+        onSubmit={onSubmit ? () => onSubmit() : undefined}
+        placeholder={placeholder}
+        multiline={multiline}
+        accessibilityLabel={accessibilityLabel ?? placeholder}
+        style={[
+          { flex: 1, fontFamily: ui().sans, fontSize: 13, color: ui().c.fg, padding: 0, backgroundColor: "transparent" },
+          inputStyle,
+        ]}
+      />
+      {trailing}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ motion */
+
+/** Wraps a demo (or any content) in designme's entrance: fade and rise. */
+export function Reveal(props: { children: JSX.Element; style?: StyleProp<ViewStyle>; delay?: number }) {
+  const motion = createMotion({
+    enter: {
+      keyframes: { opacity: [0, 1], translateY: [6, 0] },
+      duration: ui().motion.enter,
+      delay: props.delay ?? 0,
+      easing: Easing.bezier(0.22, 1, 0.36, 1),
+    },
+  });
+  return <View style={[props.style, motion.style]}>{props.children}</View>;
+}
+
+/** A shimmering line for work in progress: the ink breathes. */
+export function Shimmer(props: { children: JSX.Element; style?: StyleProp<TextStyle>; active?: boolean }) {
+  const value = createAnimatedValue(0);
+  effect(() => {
+    if (props.active === false || reduceMotion()) return;
+    const anim = Animated.loop(Animated.sequence([
+      Animated.timing(value, { toValue: 1, duration: 1100, easing: Easing.inOut(Easing.quad) }),
+      Animated.timing(value, { toValue: 0, duration: 1100, easing: Easing.inOut(Easing.quad) }),
+    ]));
+    anim.start();
+    return () => anim.stop();
+  });
+  const color = value.interpolate({ inputRange: [0, 1], outputRange: [ui().c.fg2, ui().c.faint] });
+  return <T size={13} style={[props.style, { color }]}>{props.children}</T>;
+}
+
+/** The terminal's own glyph for an icon, for places where a View cannot sit. */
+export function glyph(name: IconName): string {
+  return GLYPH[name] ?? "·";
+}
+
+/* ------------------------------------------------------------------ controls */
+
+export function Switch(props: { checked: boolean; onChange: (value: boolean) => void; label?: string; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View
+      role="switch"
+      accessibilityLabel={props.label}
+      accessibilityState={{ checked: props.checked }}
+      focusable
+      onPress={() => props.onChange(!props.checked)}
+      style={[
+        {
+          width: 30, height: 18, borderRadius: ui().r.pill, padding: 2,
+          backgroundColor: props.checked ? ui().c.accent : ui().c.rail,
+          justifyContent: "center", cursor: "pointer",
+          transitionProperty: "background-color", transitionDuration: ui().motion.fast,
+          transitionTimingFunction: ui().motion.ease,
+        },
+        ui().square ? { boxShadow: `inset 0 0 0 1px ${ui().c.lineStrong}` } : undefined,
+        props.style,
+      ]}
+      focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
+    >
+      <View
+        style={{
+          width: 14, height: 14, borderRadius: ui().square ? 0 : 999,
+          backgroundColor: props.checked ? ui().c.onAccent : ui().c.surface,
+          translate: [props.checked ? 12 : 0, 0],
+          boxShadow: "0 1px 2px rgba(0,0,0,0.2)",
+          transitionProperty: "transform, background-color",
+          transitionDuration: ui().motion.base,
+          transitionTimingFunction: ui().motion.ease,
+        }}
+      />
+    </View>
+  );
+}
+
+export function Checkbox(props: { checked: boolean; onChange: (value: boolean) => void; label?: string; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View
+      role="checkbox"
+      accessibilityLabel={props.label}
+      accessibilityState={{ checked: props.checked }}
+      focusable
+      onPress={() => props.onChange(!props.checked)}
+      style={[
+        {
+          width: 16, height: 16, borderRadius: ui().square ? 0 : 4,
+          alignItems: "center", justifyContent: "center", cursor: "pointer",
+          backgroundColor: props.checked ? ui().c.accent : ui().c.surface,
+          boxShadow: props.checked ? undefined : `inset 0 0 0 1px ${ui().c.fieldLine}`,
+        },
+        props.style,
+      ]}
+      focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
+    >
+      {props.checked ? <Icon name="check" size={11} color={ui().c.onAccent} /> : null}
+    </View>
+  );
+}
+
+export function Segmented(props: { options: string[]; value: number; onChange: (index: number) => void; style?: StyleProp<ViewStyle> }) {
+  return (
+    <Row gap={2} style={[{ padding: 2, borderRadius: ui().r.pill, backgroundColor: ui().c.chip, alignSelf: "flex-start" }, props.style]}>
+      {props.options.map((option, i) => (
+        <View
+          role="button"
+          focusable
+          onPress={() => props.onChange(i)}
+          style={{
+            height: 26, paddingHorizontal: 11, borderRadius: ui().r.pill,
+            backgroundColor: props.value === i ? ui().c.surface : "transparent",
+            boxShadow: props.value === i ? "0 1px 2px rgba(0,0,0,0.08)" : undefined,
+            justifyContent: "center", cursor: "pointer",
+            transitionProperty: "background-color, box-shadow", transitionDuration: ui().motion.fast,
+          }}
+          hoverStyle={{ backgroundColor: props.value === i ? ui().c.surface : ui().c.hover }}
+        >
+          <T size={12.5} tone={props.value === i ? "fg" : "fg2"}>{option}</T>
+        </View>
+      ))}
+    </Row>
+  );
+}
+
+export function Slider(props: { value: number; onChange: (value: number) => void; style?: StyleProp<ViewStyle> }) {
+  const width = signal(0);
+  return (
+    <View
+      onLayout={(e) => width.set(e.bounds.size.width)}
+      onPress={(e) => {
+        const w = width();
+        if (w > 0) props.onChange(Math.max(0, Math.min(100, Math.round((e.position.x / w) * 100))));
+      }}
+      style={[{ height: 22, justifyContent: "center", cursor: "pointer" }, props.style]}
+    >
+      <View style={{ height: 4, borderRadius: ui().r.pill, backgroundColor: ui().c.rail }}>
+        <View style={{ height: 4, width: `${props.value}%`, borderRadius: ui().r.pill, backgroundColor: ui().c.accentMark }} />
+      </View>
+      <View
+        style={{
+          position: "absolute",
+          left: `${props.value}%`,
+          marginLeft: -7,
+          width: 14, height: 14, borderRadius: 999,
+          backgroundColor: ui().c.surface, boxShadow: "0 0 0 1px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.18)",
+        }}
+      />
+    </View>
+  );
+}
+
+export function Popover(props: { children: JSX.Element; top?: number; left?: number; right?: number; bottom?: number; width?: number; title?: string; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View
+      style={[
+        {
+          position: "absolute",
+          top: props.top,
+          left: props.left,
+          right: props.right,
+          bottom: props.bottom,
+          width: props.width,
+          zIndex: 40,
+          backgroundColor: ui().c.raised,
+          borderRadius: ui().r.card,
+          boxShadow: ui().shadow.pop,
+          padding: 6,
+        },
+        props.style,
+      ]}
+    >
+      {props.title ? <T size={11} tone="muted" style={{ paddingHorizontal: 8, paddingTop: 5, paddingBottom: 4 }}>{props.title}</T> : null}
+      {props.children}
+    </View>
+  );
+}
+
+export function MenuRow(props: {
+  icon?: IconName;
+  label: string;
+  detail?: string;
+  shortcut?: string;
+  checked?: boolean;
+  danger?: boolean;
+  onPress?: () => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <Row
+      role="menuitem"
+      focusable={!!props.onPress}
+      onPress={props.onPress}
+      gap={9}
+      style={[
+        {
+          height: 30, paddingHorizontal: 8, borderRadius: ui().r.sm,
+          cursor: props.onPress ? "pointer" : undefined,
+        },
+        props.style,
+      ]}
+      hoverStyle={props.onPress ? { backgroundColor: ui().c.row } : undefined}
+      activeStyle={{ backgroundColor: ui().c.rowOn }}
+    >
+      {props.icon ? <Icon name={props.icon} size={14} tone={props.danger ? "bad" : "muted"} /> : null}
+      <Col gap={0} style={{ flex: 1 }}>
+        <T size={12.5} tone={props.danger ? "bad" : "fg"}>{props.label}</T>
+        {props.detail ? <T size={10.5} tone="muted">{props.detail}</T> : null}
+      </Col>
+      {props.shortcut ? <Kbd>{props.shortcut}</Kbd> : null}
+      {props.checked ? <Icon name="check" size={12} tone="accentFg" /> : null}
+    </Row>
+  );
+}
+
+export function Badge(props: { children: JSX.Element; tone?: "accent" | "neutral" | "warn" | "bad"; style?: StyleProp<ViewStyle> }) {
+  const bg = () => {
+    const c = ui().c;
+    if (props.tone === "warn") return c.warnBg;
+    if (props.tone === "bad") return c.badBg;
+    if (props.tone === "neutral") return c.chip;
+    return c.accent;
+  };
+  const fg = () => {
+    const c = ui().c;
+    if (props.tone === "warn") return c.warn;
+    if (props.tone === "bad") return c.bad;
+    if (props.tone === "neutral") return c.fg2;
+    return c.onAccent;
+  };
+  return (
+    <View style={[{ minWidth: 16, height: 16, paddingHorizontal: 4, borderRadius: 999, backgroundColor: bg(), alignItems: "center", justifyContent: "center" }, props.style]}>
+      <T size={10} weight={500} color={fg()} style={{ lineHeight: 16 }}>{props.children}</T>
+    </View>
+  );
+}
+
+export function Dot(props: { color?: string; size?: number; style?: StyleProp<ViewStyle> }) {
+  return <View style={[{ width: props.size ?? 6, height: props.size ?? 6, borderRadius: 999, backgroundColor: props.color ?? ui().c.muted },
+    props.style]} />;
+}
+
+export function AvatarStack(props: { people: { initials: string; color?: "b" | "l" | "r" | "k" | "m" | "t" | "y" | "p" }[]; size?: number }) {
+  return (
+    <Row gap={-6} style={{ paddingLeft: 6 }}>
+      {props.people.map((person) => (
+        <Avatar initials={person.initials} color={person.color} size={props.size ?? 22} style={{ boxShadow: `0 0 0 2px ${ui().c.surface}` }} />
+      ))}
+    </Row>
+  );
+}

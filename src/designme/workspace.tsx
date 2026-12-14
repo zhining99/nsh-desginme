@@ -1,0 +1,1870 @@
+import { Easing, Scroll, Text, View, createAnimatedValue, createMotion, effect, reduceMotion, signal, untracked, type JSX, type TextStyle } from "nsh";
+import {
+  Badge,
+  Chip,
+  Col,
+  Divider,
+  Dot,
+  Field,
+  Icon,
+  IconButton,
+  Kbd,
+  LiveDot,
+  Panel,
+  Pill,
+  Popover,
+  ProgressBar,
+  Row,
+  SectionLabel,
+  Spinner,
+  Switch,
+  T,
+  Tag,
+  type IconName,
+} from "../primitives";
+import { inkOn, ui } from "../theme";
+
+/* ================================================================ Shared bits */
+
+function HeadMark(props: { icon: IconName }) {
+  return (
+    <View
+      style={{
+        width: 28,
+        height: 28,
+        borderRadius: ui().square ? 0 : 8,
+        backgroundColor: ui().c.chip,
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+      }}
+    >
+      <Icon name={props.icon} size={14} tone="fg2" />
+    </View>
+  );
+}
+
+function typeStyle(size: number, weight: TextStyle["fontWeight"], color: string, mono = false): TextStyle {
+  return {
+    fontFamily: mono ? ui().mono : ui().sans,
+    fontSize: size,
+    fontWeight: weight,
+    lineHeight: Math.round(size * 1.45),
+    color,
+  };
+}
+
+function BrandTile(props: { label: string; bg: string; fg: string; size?: number }) {
+  const size = props.size ?? 28;
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: ui().square ? 0 : 8,
+        backgroundColor: props.bg,
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+      }}
+    >
+      <T size={Math.round(size * 0.46)} weight={600} color={props.fg}>{props.label}</T>
+    </View>
+  );
+}
+
+function FileTypeChip(props: { label: string; fg: string; bg: string }) {
+  return (
+    <View
+      style={{
+        height: 18,
+        paddingHorizontal: 5,
+        borderRadius: ui().square ? 0 : 4,
+        backgroundColor: props.bg,
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+      }}
+    >
+      <T size={9.5} weight={600} mono color={props.fg} caps>{props.label}</T>
+    </View>
+  );
+}
+
+function MiniProgress(props: { value: number; width?: number }) {
+  return (
+    <View
+      style={{
+        width: props.width ?? 62,
+        height: 4,
+        borderRadius: 999,
+        backgroundColor: ui().c.rail,
+        overflow: "hidden",
+        flexShrink: 0,
+        position: "relative",
+      }}
+    >
+      <View
+        style={{
+          position: "absolute",
+          left: 0,
+          top: 0,
+          height: 4,
+          width: "100%",
+          borderRadius: 999,
+          backgroundColor: ui().c.accentMark,
+          transformOrigin: "left",
+          transform: [{ scaleX: Math.max(0, Math.min(1, props.value / 100)) }],
+          transitionProperty: "transform",
+          transitionDuration: ui().motion.fast,
+          transitionTimingFunction: ui().motion.ease,
+        }}
+      />
+    </View>
+  );
+}
+
+/* ================================================================ 1. Tool rail */
+
+export interface ToolRailTool {
+  id: string;
+  name: string;
+  shortcut: string;
+  icon: IconName;
+  badge?: number;
+}
+
+export const TOOL_RAIL_TOOLS: ToolRailTool[] = [
+  { id: "select", name: "Select", shortcut: "V", icon: "arrow-up-right" },
+  { id: "pen", name: "Pen", shortcut: "P", icon: "spark" },
+  { id: "sticky", name: "Sticky note", shortcut: "S", icon: "file" },
+  { id: "shape", name: "Shape", shortcut: "R", icon: "grid" },
+  { id: "comment", name: "Comment", shortcut: "C", icon: "message", badge: 3 },
+];
+
+export interface ToolRailProps {
+  tools?: ToolRailTool[];
+  defaultActive?: number;
+  onChange?: (tool: ToolRailTool) => void;
+}
+
+export function ToolRail(props: ToolRailProps) {
+  const tools = props.tools ?? TOOL_RAIL_TOOLS;
+  const active = signal(props.defaultActive ?? 0);
+  const hovered = signal(-1);
+  const pick = (id: string) => {
+    const index = tools.findIndex((tool) => tool.id === id);
+    if (index < 0) return;
+    active.set(index);
+    props.onChange?.(tools[index]);
+  };
+  return (
+    <View
+      style={{
+        position: "relative",
+        padding: 4,
+        borderRadius: ui().r.pill,
+        backgroundColor: ui().c.raised,
+        boxShadow: ui().shadow.pop,
+        display: "flex",
+        flexDirection: "column",
+      }}
+    >
+      <View
+        style={{
+          position: "absolute",
+          left: 4,
+          top: 4,
+          width: 32,
+          height: 32,
+          borderRadius: ui().r.pill,
+          backgroundColor: ui().c.accentBg,
+          pointerEvents: "none",
+          translate: [0, active() * 36],
+          transitionProperty: "transform",
+          transitionDuration: ui().motion.base,
+          transitionTimingFunction: ui().motion.ease,
+        }}
+      />
+      <Col gap={4} style={{ position: "relative" }}>
+        <Each of={tools}>
+          {(tool, i) => (
+            <View
+              style={{ position: "relative", width: 32, height: 32 }}
+              onMouseEnter={() => hovered.set(i())}
+              onMouseLeave={() => hovered.set(-1)}
+            >
+              <View
+                role="button"
+                focusable
+                accessibilityLabel={`${tool().name}, ${tool().shortcut}`}
+                accessibilityState={{ selected: active() === i() }}
+                onPress={() => pick(tool().id)}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: ui().r.pill,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: "transparent",
+                  cursor: "pointer",
+                }}
+                hoverStyle={{ backgroundColor: active() === i() ? ui().c.accentBg : ui().c.row }}
+                activeStyle={{ opacity: 0.82 }}
+                focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
+              >
+                <Each of={[active() === i() ? "on" : "off"]} key={(state) => state}>
+                  {(state) => (
+                    <Icon
+                      name={tool().icon}
+                      size={15}
+                      color={state() === "on" ? ui().c.accentFg : ui().c.fg2}
+                    />
+                  )}
+                </Each>
+              </View>
+              <If when={!!tool().badge}>
+                <View style={{ position: "absolute", top: -3, right: -3 }}>
+                  <Badge>{String(tool().badge)}</Badge>
+                </View>
+              </If>
+              <If when={hovered() === i()}>
+                <Row
+                  gap={6}
+                  style={{
+                    position: "absolute",
+                    top: 5,
+                    left: 40,
+                    height: 22,
+                    paddingHorizontal: 8,
+                    borderRadius: ui().r.sm,
+                    backgroundColor: ui().c.tipBg,
+                    boxShadow: ui().shadow.pop,
+                    zIndex: 40,
+                    pointerEvents: "none",
+                  }}
+                >
+                  <T size={11} color={ui().c.tipFg}>{tool().name}</T>
+                  <View
+                    style={{
+                      height: 14,
+                      minWidth: 14,
+                      paddingHorizontal: 3,
+                      borderRadius: 3,
+                      backgroundColor: "rgba(255,255,255,0.16)",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <T size={9.5} mono color={ui().c.tipFg}>{tool().shortcut}</T>
+                  </View>
+                </Row>
+              </If>
+            </View>
+          )}
+        </Each>
+      </Col>
+    </View>
+  );
+}
+
+export function ToolRailDemo() {
+  const picked = signal(TOOL_RAIL_TOOLS[0]);
+  return (
+    <Row gap={22} align="flex-start" justify="center" style={{ width: "100%", maxWidth: 440 }}>
+      <ToolRail onChange={(tool) => picked.set(tool)} />
+      <Col gap={5} style={{ paddingTop: 6, minWidth: 0 }}>
+        <T size={10.5} weight={500} tone="muted" caps>Active tool</T>
+        <Each of={[picked()]} key={(tool) => tool.id}>
+          {(tool) => (
+            <Row gap={8}>
+              <T size={16} weight={500}>{tool().name}</T>
+              <Kbd>{tool().shortcut}</Kbd>
+            </Row>
+          )}
+        </Each>
+        <T size={12} tone="muted" style={{ maxWidth: 230 }}>
+          Pick a tool. Hover the rail to see each name and its key.
+        </T>
+      </Col>
+    </Row>
+  );
+}
+
+/* ================================================================ 2. Zoom bar */
+
+export const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.25, 1.5, 2, 3, 4];
+const ZOOM_PRESETS = [0.25, 0.5, 0.75, 1, 1.5, 2];
+
+export interface ZoomBarProps {
+  defaultZoom?: number;
+  onChange?: (zoom: number) => void;
+}
+
+export function ZoomBar(props: ZoomBarProps) {
+  const zoom = signal(props.defaultZoom ?? 1);
+  const shown = signal(Math.round((props.defaultZoom ?? 1) * 100));
+  const presets = signal(false);
+  const boardScale = createAnimatedValue(props.defaultZoom ?? 1);
+
+  const setZoom = (value: number) => {
+    zoom.set(value);
+    props.onChange?.(value);
+  };
+
+  effect(() => {
+    const target = zoom();
+    const targetPct = Math.round(target * 100);
+    if (reduceMotion()) {
+      shown.set(targetPct);
+      boardScale.set(target);
+      return;
+    }
+    boardScale.timing(target, { duration: ui().motion.base, easing: Easing.out(Easing.cubic) });
+    const from = untracked(() => shown());
+    let frame = 0;
+    const total = 11;
+    const id = setInterval(() => {
+      frame += 1;
+      const t = Math.min(1, frame / total);
+      const eased = 1 - Math.pow(1 - t, 3);
+      shown.set(Math.round(from + (targetPct - from) * eased));
+      if (t >= 1) clearInterval(id);
+    }, 18);
+    return () => clearInterval(id);
+  });
+
+  const canOut = () => zoom() > ZOOM_STEPS[0] + 0.001;
+  const canIn = () => zoom() < ZOOM_STEPS[ZOOM_STEPS.length - 1] - 0.001;
+  const step = (direction: 1 | -1) => {
+    const current = zoom();
+    const next = direction > 0
+      ? ZOOM_STEPS.find((value) => value > current + 0.001)
+      : [...ZOOM_STEPS].reverse().find((value) => value < current - 0.001);
+    if (next !== undefined) setZoom(next);
+  };
+
+  return (
+    <Col align="center" gap={18} style={{ width: "100%", maxWidth: 440 }}>
+      <View
+        style={{
+          width: "100%",
+          maxWidth: 400,
+          height: 148,
+          borderRadius: ui().r.card,
+          backgroundColor: ui().c.stage,
+          boxShadow: `inset 0 0 0 1px ${ui().c.line}`,
+          overflow: "hidden",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <View
+          style={{
+            width: 226,
+            height: 112,
+            borderRadius: ui().r.inner,
+            backgroundColor: ui().c.surface,
+            boxShadow: ui().shadow.lift,
+            padding: 10,
+            display: "flex",
+            flexDirection: "column",
+            gap: 7,
+            scale: boardScale,
+          }}
+        >
+          <Row gap={5}>
+            <Dot color={ui().c.c5} size={6} />
+            <Dot color={ui().c.c4} size={6} />
+            <Dot color={ui().c.c3} size={6} />
+            <View style={{ flex: 1 }} />
+            <T size={8.5} mono tone="faint">board / lumen</T>
+          </Row>
+          <Row gap={7} style={{ flex: 1 }}>
+            <View style={{ width: 76, height: 58, borderRadius: ui().square ? 0 : 6, backgroundColor: ui().c.accentBg, boxShadow: `inset 0 0 0 1px ${ui().c.accentMark}` }} />
+            <Col gap={6} style={{ flex: 1 }}>
+              <View style={{ height: 9, width: "78%", borderRadius: 3, backgroundColor: ui().c.soft }} />
+              <View style={{ height: 9, width: "55%", borderRadius: 3, backgroundColor: ui().c.soft }} />
+              <View style={{ height: 9, width: "66%", borderRadius: 3, backgroundColor: ui().c.chip }} />
+            </Col>
+          </Row>
+          <Row gap={6}>
+            <View style={{ width: 14, height: 14, borderRadius: 999, backgroundColor: ui().c.chip }} />
+            <View style={{ width: 48, height: 6, borderRadius: 999, backgroundColor: ui().c.soft }} />
+            <View style={{ flex: 1 }} />
+            <View style={{ width: 34, height: 6, borderRadius: 999, backgroundColor: ui().c.soft }} />
+          </Row>
+        </View>
+      </View>
+
+      <View style={{ position: "relative" }}>
+        <Panel
+          pad={4}
+          elevation="pop"
+          style={{ display: "flex", flexDirection: "row", alignItems: "center", borderRadius: ui().r.pill }}
+        >
+          <View
+            role="button"
+            focusable
+            accessibilityLabel="Zoom out"
+            onPress={() => step(-1)}
+            style={{ width: 30, height: 30, borderRadius: ui().r.pill, alignItems: "center", justifyContent: "center", cursor: canOut() ? "pointer" : "not-allowed" }}
+            hoverStyle={canOut() ? { backgroundColor: ui().c.row } : undefined}
+            activeStyle={{ opacity: 0.7 }}
+          >
+            <If when={canOut()} else={<Icon name="minus" size={14} tone="dis" />}>
+              <Icon name="minus" size={14} tone="fg2" />
+            </If>
+          </View>
+          <View
+            role="button"
+            focusable
+            accessibilityLabel={`Zoom ${shown()} percent, choose a preset`}
+            onPress={() => presets.set(!presets())}
+            style={{
+              minWidth: 52,
+              height: 30,
+              paddingHorizontal: 5,
+              borderRadius: ui().r.pill,
+              alignItems: "center",
+              justifyContent: "center",
+              flexDirection: "row",
+              gap: 4,
+              cursor: "pointer",
+              backgroundColor: presets() ? ui().c.row : "transparent",
+            }}
+            hoverStyle={{ backgroundColor: ui().c.row }}
+            activeStyle={{ opacity: 0.8 }}
+          >
+            <Each of={[shown()]} key={(value) => value}>
+              {(value) => (
+                <T size={12.5} mono weight={500} style={{ fontVariant: ["tabular-nums"] }}>{value()}%</T>
+              )}
+            </Each>
+            <Icon name="chevron-down" size={10} tone="muted" />
+          </View>
+          <View
+            role="button"
+            focusable
+            accessibilityLabel="Zoom in"
+            onPress={() => step(1)}
+            style={{ width: 30, height: 30, borderRadius: ui().r.pill, alignItems: "center", justifyContent: "center", cursor: canIn() ? "pointer" : "not-allowed" }}
+            hoverStyle={canIn() ? { backgroundColor: ui().c.row } : undefined}
+            activeStyle={{ opacity: 0.7 }}
+          >
+            <If when={canIn()} else={<Icon name="plus" size={14} tone="dis" />}>
+              <Icon name="plus" size={14} tone="fg2" />
+            </If>
+          </View>
+          <View style={{ width: 1, height: 16, marginHorizontal: 4, backgroundColor: ui().c.line, flexShrink: 0 }} />
+          <View
+            role="button"
+            focusable
+            accessibilityLabel="Fit to screen"
+            onPress={() => setZoom(0.75)}
+            style={{ width: 30, height: 30, borderRadius: ui().r.pill, alignItems: "center", justifyContent: "center", cursor: "pointer" }}
+            hoverStyle={{ backgroundColor: ui().c.row }}
+            activeStyle={{ opacity: 0.7 }}
+          >
+            <Icon name="grid" size={14} tone="fg2" />
+          </View>
+        </Panel>
+        <If when={presets()}>
+          <Popover bottom={40} left={26} width={152} title="Zoom">
+            <Each of={ZOOM_PRESETS}>
+              {(value) => (
+                <View
+                  role="menuitemradio"
+                  accessibilityState={{ checked: Math.round(zoom() * 100) === Math.round(value() * 100) }}
+                  focusable
+                  onPress={() => {
+                    setZoom(value());
+                    presets.set(false);
+                  }}
+                  style={{
+                    height: 28,
+                    paddingHorizontal: 8,
+                    borderRadius: ui().r.sm,
+                    display: "flex",
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 8,
+                    cursor: "pointer",
+                    backgroundColor: Math.round(zoom() * 100) === Math.round(value() * 100) ? ui().c.row : "transparent",
+                  }}
+                  hoverStyle={{ backgroundColor: ui().c.row }}
+                >
+                  <T size={12} mono style={{ flex: 1 }}>{Math.round(value() * 100)}%</T>
+                  <If when={Math.round(zoom() * 100) === Math.round(value() * 100)}>
+                    <Icon name="check" size={11} tone="accentFg" />
+                  </If>
+                </View>
+              )}
+            </Each>
+          </Popover>
+        </If>
+      </View>
+      <T size={11.5} tone="muted">− and + step zoom · Fit sets the board to 75%</T>
+    </Col>
+  );
+}
+
+export function ZoomBarDemo() {
+  return <ZoomBar />;
+}
+
+/* ================================================================ 3. Run drawer */
+
+export type RunTab = "log" | "steps" | "artifacts";
+export type RunState = "running" | "passed" | "stopped";
+export type RunLevel = "info" | "warn" | "error";
+
+interface RunLogLine { at: string; level: RunLevel; text: string }
+interface RunStepLine { title: string; detail: string; ms: string; icon: IconName }
+interface RunArtifact { name: string; kind: string; size: string }
+
+const RUN_LOG: RunLogLine[] = [
+  { at: "00.12", level: "info", text: "Run started by Mia" },
+  { at: "00.48", level: "info", text: "Trigger: design review requested" },
+  { at: "01.20", level: "info", text: "Reading src/components/ToolRail.tsx" },
+  { at: "02.60", level: "warn", text: "Two images are missing alt text" },
+  { at: "03.90", level: "info", text: "Drafting the review summary" },
+  { at: "05.10", level: "info", text: "Run finished · 4 files read" },
+];
+
+const RUN_STEPS: RunStepLine[] = [
+  { title: "Trigger", detail: "Design review requested", ms: "0.4s", icon: "zap" },
+  { title: "Read files", detail: "4 files", ms: "2.1s", icon: "file" },
+  { title: "Draft summary", detail: "Model call", ms: "2.6s", icon: "sparkles" },
+];
+
+const RUN_ARTIFACTS: RunArtifact[] = [
+  { name: "review-summary.md", kind: "MD", size: "4.2 KB" },
+  { name: "findings.json", kind: "JSON", size: "1.8 KB" },
+  { name: "screens-review.png", kind: "PNG", size: "312 KB" },
+];
+
+function levelColors(level: RunLevel) {
+  const c = ui().c;
+  if (level === "warn") return { fg: c.warn, bg: c.warnBg };
+  if (level === "error") return { fg: c.bad, bg: c.badBg };
+  return { fg: c.pb, bg: c.pbBg };
+}
+
+function RunLogRow(props: { line: RunLogLine }) {
+  const colors = levelColors(props.line.level);
+  const motion = createMotion({
+    enter: {
+      keyframes: { opacity: [0, 1], translateY: [4, 0] },
+      duration: ui().motion.enter,
+      easing: Easing.out(Easing.cubic),
+    },
+  });
+  return (
+    <Row gap={8} style={[{ minHeight: 25, paddingHorizontal: 10, borderRadius: ui().r.sm }, motion.style]}>
+      <T size={10} mono tone="faint" style={{ width: 34, fontVariant: ["tabular-nums"] }}>{props.line.at}</T>
+      <View
+        style={{
+          height: 15,
+          minWidth: 30,
+          paddingHorizontal: 4,
+          borderRadius: ui().square ? 0 : 3,
+          backgroundColor: colors.bg,
+          alignItems: "center",
+          justifyContent: "center",
+          flexShrink: 0,
+        }}
+      >
+        <T size={8.5} weight={600} color={colors.fg} caps>{props.line.level}</T>
+      </View>
+      <T size={11.5} tone={props.line.level === "warn" ? "warn" : "fg2"} style={{ flex: 1 }} numberOfLines={1}>{props.line.text}</T>
+    </Row>
+  );
+}
+
+export interface RunDrawerProps {
+  defaultOpen?: boolean;
+  defaultTab?: RunTab;
+}
+
+export function RunDrawer(props: RunDrawerProps) {
+  const open = signal(props.defaultOpen ?? true);
+  const tab = signal<RunTab>(props.defaultTab ?? "log");
+  const status = signal<RunState>("running");
+  const shown = signal(reduceMotion() ? 4 : 1);
+
+  effect(() => {
+    if (status() !== "running" || reduceMotion()) return;
+    const id = setInterval(() => {
+      shown.update((count) => {
+        if (count >= RUN_LOG.length) {
+          status.set("passed");
+          return count;
+        }
+        return count + 1;
+      });
+    }, 1050);
+    return () => clearInterval(id);
+  });
+
+  const restart = () => {
+    shown.set(reduceMotion() ? RUN_LOG.length : 1);
+    status.set("running");
+  };
+
+  const stepState = (index: number) => {
+    const state = status();
+    if (state === "running") return index < shown() / 2 ? "done" : index === Math.min(2, Math.floor(shown() / 2)) ? "run" : "wait";
+    if (state === "passed") return "done";
+    return index === 0 ? "done" : "stop";
+  };
+
+  const visibleLog = () => {
+    const end = Math.min(shown(), RUN_LOG.length);
+    return RUN_LOG.slice(Math.max(0, end - 5), end);
+  };
+
+  return (
+    <Panel
+      pad={0}
+      elevation="card"
+      style={{ width: "100%", maxWidth: 440, height: 332, overflow: "hidden", display: "flex", flexDirection: "column", alignSelf: "center" }}
+    >
+      <View
+        style={{
+          flex: 1,
+          minHeight: 0,
+          backgroundColor: ui().c.stage,
+          alignItems: "center",
+          justifyContent: "center",
+          padding: 12,
+        }}
+      >
+        <Row gap={4} align="center">
+          <Each of={RUN_STEPS}>
+            {(step, i) => (
+              <Row gap={4} align="center">
+                <If when={i() > 0}>
+                  <View style={{ width: 12, height: 1.5, backgroundColor: i() <= shown() / 2 ? ui().c.lineStrong : ui().c.faint }} />
+                </If>
+                <Row
+                  gap={6}
+                  style={{
+                    height: 30,
+                    paddingHorizontal: 8,
+                    borderRadius: ui().square ? 0 : 7,
+                    backgroundColor: ui().c.surface,
+                    boxShadow: stepState(i()) === "run"
+                      ? `inset 0 0 0 1.5px ${ui().c.accentMark}`
+                      : `inset 0 0 0 1px ${ui().c.line}`,
+                  }}
+                >
+                  <Each of={[stepState(i())]} key={(state) => state}>
+                    {(state) => (
+                      <Icon
+                        name={step().icon}
+                        size={12}
+                        color={state() === "run" ? ui().c.accentFg : state() === "done" ? ui().c.okMark : ui().c.muted}
+                      />
+                    )}
+                  </Each>
+                  <T size={11.5} weight={500} numberOfLines={1}>{step().title}</T>
+                </Row>
+              </Row>
+            )}
+          </Each>
+        </Row>
+      </View>
+
+      <View
+        style={{
+          flexShrink: 0,
+          height: open() ? 236 : 45,
+          backgroundColor: ui().c.surface,
+          borderTopWidth: 1,
+          borderTopColor: ui().c.line,
+          display: "flex",
+          flexDirection: "column",
+          overflow: "hidden",
+          transitionProperty: "all",
+          transitionDuration: ui().motion.base,
+          transitionTimingFunction: ui().motion.ease,
+        }}
+      >
+        <Row gap={8} style={{ height: 44, paddingHorizontal: 14, flexShrink: 0 }}>
+          <View
+            role="button"
+            focusable
+            accessibilityLabel={open() ? "Collapse the run" : "Expand the run"}
+            onPress={() => open.set(!open())}
+            style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 7, cursor: "pointer", minWidth: 0, height: 30 }}
+            hoverStyle={{ opacity: 0.8 }}
+            activeStyle={{ opacity: 0.65 }}
+          >
+            <Each of={[open() ? "open" : "shut"]} key={(state) => state}>
+              {(state) => (
+                <Icon
+                  name="chevron-down"
+                  size={12}
+                  tone="muted"
+                  style={{ transform: [{ rotate: state() === "open" ? 0 : -90 }] }}
+                />
+              )}
+            </Each>
+            <T size={13} weight={500} numberOfLines={1}>Test run #2088</T>
+          </View>
+          <If
+            when={status() === "running"}
+            else={
+              <If
+                when={status() === "passed"}
+                else={
+                  <Row gap={4} style={{ height: 20, paddingHorizontal: 7, borderRadius: ui().r.tag, backgroundColor: ui().c.chip }}>
+                    <Dot color={ui().c.muted} size={5} />
+                    <T size={10.5} weight={500} tone="muted">Stopped</T>
+                  </Row>
+                }
+              >
+                <Row gap={4} style={{ height: 20, paddingHorizontal: 7, borderRadius: ui().r.tag, backgroundColor: ui().c.okBg }}>
+                  <Icon name="check" size={10} color={ui().c.ok} />
+                  <T size={10.5} weight={500} color={ui().c.ok}>Passed</T>
+                </Row>
+              </If>
+            }
+          >
+            <Row gap={5} style={{ height: 20, paddingHorizontal: 7, borderRadius: ui().r.tag, backgroundColor: ui().c.accentBg }}>
+              <Spinner size={9} color={ui().c.accentFg} duration={900} />
+              <T size={10.5} weight={500} color={ui().c.accentFg}>Running</T>
+            </Row>
+          </If>
+          <T size={11.5} tone="muted" numberOfLines={1} style={{ fontVariant: ["tabular-nums"] }}>5.1s · 8.1k</T>
+          <View style={{ flex: 1 }} />
+          <If
+            when={status() === "running"}
+            else={<Pill size="sm" variant="ghost" icon="refresh" onPress={restart}>Again</Pill>}
+          >
+            <Pill size="sm" variant="ghost" icon="stop" onPress={() => status.set("stopped")}>Stop</Pill>
+          </If>
+        </Row>
+
+        <Row gap={2} style={{ paddingHorizontal: 10, boxShadow: `inset 0 -1px 0 ${ui().c.line}`, flexShrink: 0 }}>
+          <Each of={["log", "steps", "artifacts"] as RunTab[]}>
+            {(option) => (
+              <View
+                role="tab"
+                focusable
+                accessibilityState={{ selected: tab() === option() }}
+                onPress={() => tab.set(option())}
+                style={{
+                  height: 32,
+                  paddingHorizontal: 10,
+                  justifyContent: "center",
+                  cursor: "pointer",
+                  boxShadow: tab() === option() ? `inset 0 -1.5px 0 ${ui().c.fg}` : undefined,
+                  transitionProperty: "box-shadow",
+                  transitionDuration: ui().motion.fast,
+                  transitionTimingFunction: ui().motion.ease,
+                }}
+                hoverStyle={{ backgroundColor: ui().c.row }}
+              >
+                <Each of={[tab() === option() ? "on" : "off"]} key={(state) => state}>
+                  {(state) => (
+                    <T size={12} weight={state() === "on" ? 500 : 400} tone={state() === "on" ? "fg" : "muted"}>
+                      {option()}
+                    </T>
+                  )}
+                </Each>
+              </View>
+            )}
+          </Each>
+        </Row>
+
+        <View style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
+          <If when={tab() === "log"}>
+            <Col gap={0} style={{ paddingVertical: 5 }}>
+              <Each of={visibleLog()} key={(line) => `${line.at}:${line.text}`}>
+                {(line) => <RunLogRow line={line()} />}
+              </Each>
+            </Col>
+          </If>
+
+          <If when={tab() === "steps"}>
+            <Col gap={2} style={{ padding: 8 }}>
+              <Each of={RUN_STEPS}>
+                {(step, i) => (
+                  <Row
+                    gap={9}
+                    style={{
+                      height: 38,
+                      paddingHorizontal: 8,
+                      borderRadius: ui().r.sm,
+                      backgroundColor: stepState(i()) === "run" ? ui().c.accentBg : "transparent",
+                    }}
+                  >
+                    <View
+                      style={{
+                        width: 22,
+                        height: 22,
+                        borderRadius: ui().square ? 0 : 6,
+                        backgroundColor: ui().c.chip,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <Icon name={step().icon} size={12} tone="fg2" />
+                    </View>
+                    <Col gap={0} style={{ flex: 1, minWidth: 0 }}>
+                      <T size={12.5} weight={500}>{step().title}</T>
+                      <T size={10.5} tone="muted">{step().detail}</T>
+                    </Col>
+                    <If
+                      when={stepState(i()) === "done"}
+                      else={
+                        <If when={stepState(i()) === "run"} else={<T size={10.5} tone="faint">Waiting</T>}>
+                          <Spinner size={11} />
+                        </If>
+                      }
+                    >
+                      <Row gap={5}>
+                        <Icon name="check" size={11} tone="ok" />
+                        <T size={11} mono tone="muted">{step().ms}</T>
+                      </Row>
+                    </If>
+                  </Row>
+                )}
+              </Each>
+            </Col>
+          </If>
+
+          <If when={tab() === "artifacts"}>
+            <Col gap={2} style={{ padding: 8 }}>
+              <Each of={RUN_ARTIFACTS}>
+                {(artifact) => (
+                  <Row gap={9} style={{ height: 38, paddingHorizontal: 8, borderRadius: ui().r.sm }}>
+                    <View
+                      style={{
+                        width: 22,
+                        height: 22,
+                        borderRadius: ui().square ? 0 : 6,
+                        backgroundColor: ui().c.chip,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <Icon name="file" size={12} tone="fg2" />
+                    </View>
+                    <T size={12.5} style={{ flex: 1 }} numberOfLines={1}>{artifact().name}</T>
+                    <FileTypeChip label={artifact().kind} fg={ui().c.pb} bg={ui().c.pbBg} />
+                    <T size={10.5} mono tone="muted" style={{ width: 46, textAlign: "right" }}>{artifact().size}</T>
+                  </Row>
+                )}
+              </Each>
+            </Col>
+          </If>
+        </View>
+      </View>
+    </Panel>
+  );
+}
+
+export function RunDrawerDemo() {
+  return <RunDrawer />;
+}
+
+/* ================================================================ 4. Command palette */
+
+export type CommandTone = "b" | "l" | "m" | "p" | "y";
+
+export interface PaletteCommand {
+  group: string;
+  label: string;
+  hint?: string;
+  keys?: string[];
+  icon: IconName;
+  tone?: CommandTone;
+}
+
+const GROUP_ORDER = ["Go to", "Create", "Agent"];
+
+const PALETTE_COMMANDS: PaletteCommand[] = [
+  { group: "Go to", label: "Inbox", hint: "3 unread", keys: ["G", "I"], icon: "message", tone: "b" },
+  { group: "Go to", label: "Design files", hint: "src/components", keys: ["G", "F"], icon: "folder", tone: "b" },
+  { group: "Go to", label: "Settings", hint: "Workspace", keys: ["G", "S"], icon: "settings", tone: "b" },
+  { group: "Create", label: "New page", hint: "From a template", keys: ["C", "P"], icon: "plus", tone: "l" },
+  { group: "Create", label: "New task", hint: "Assign to the agent", keys: ["C", "T"], icon: "check-circle", tone: "l" },
+  { group: "Create", label: "Invite teammate", hint: "By email", icon: "users", tone: "l" },
+  { group: "Agent", label: "Run a workflow", hint: "Weekly design QA", keys: ["R", "W"], icon: "sparkles", tone: "m" },
+  { group: "Agent", label: "Open the terminal", hint: "Local sandbox", icon: "terminal", tone: "m" },
+];
+
+function toneColors(tone?: CommandTone) {
+  const c = ui().c;
+  switch (tone) {
+    case "l": return { fg: c.pl, bg: c.plBg };
+    case "m": return { fg: c.pm, bg: c.pmBg };
+    case "p": return { fg: c.pp, bg: c.ppBg };
+    case "y": return { fg: c.py, bg: c.pyBg };
+    default: return { fg: c.pb, bg: c.pbBg };
+  }
+}
+
+const matchesLetters = (label: string, query: string) => {
+  const text = label.toLowerCase();
+  let at = 0;
+  for (const char of query.toLowerCase()) {
+    at = text.indexOf(char, at);
+    if (at < 0) return false;
+    at += 1;
+  }
+  return true;
+};
+
+interface PaletteView {
+  key: string;
+  kind: "group" | "item" | "ask";
+  label: string;
+  command?: PaletteCommand;
+}
+
+function paletteLayout(query: string): PaletteView[] {
+  const text = query.trim();
+  const rows: PaletteView[] = [];
+  for (const group of GROUP_ORDER) {
+    const items = PALETTE_COMMANDS.filter((command) => command.group === group && matchesLetters(command.label, text));
+    if (!items.length) continue;
+    rows.push({ key: `group:${group}`, kind: "group", label: group });
+    for (const command of items) rows.push({ key: `item:${command.label}`, kind: "item", label: command.label, command });
+  }
+  if (text) rows.push({ key: "ask", kind: "ask", label: `Ask the agent “${text}”` });
+  return rows;
+}
+
+function firstItemIndex(query: string) {
+  const rows = paletteLayout(query);
+  const index = rows.findIndex((row) => row.kind !== "group");
+  return index < 0 ? 0 : index;
+}
+
+function paletteTop(query: string, index: number) {
+  const rows = paletteLayout(query);
+  let top = 6;
+  for (let i = 0; i < index && i < rows.length; i += 1) top += rows[i].kind === "group" ? 28 : 36;
+  return top;
+}
+
+export interface CommandPaletteProps {
+  autoFocus?: boolean;
+}
+
+export function CommandPalette(props: CommandPaletteProps) {
+  const query = signal("");
+  const hi = signal(1);
+  const status = signal("");
+  const ran = signal<string | null>(null);
+  const busy = signal<string | null>(null);
+
+  const onQuery = (value: string) => {
+    query.set(value);
+    hi.set(firstItemIndex(value));
+  };
+
+  const move = (direction: number) => {
+    const rows = paletteLayout(query());
+    if (!rows.length) return;
+    let index = hi();
+    for (let count = 0; count < rows.length; count += 1) {
+      index = (index + direction + rows.length) % rows.length;
+      if (rows[index].kind !== "group") {
+        hi.set(index);
+        return;
+      }
+    }
+  };
+
+  const runAt = (index: number) => {
+    const rows = paletteLayout(query());
+    const chosen = rows[index];
+    const target = !chosen || chosen.kind === "group" ? rows.find((row) => row.kind !== "group") : chosen;
+    if (!target) return;
+    const label = target.kind === "ask" ? "Sent to the agent" : `Ran: ${target.command?.label ?? ""}`;
+    const key = target.key;
+    status.set(label);
+    ran.set(key);
+    busy.set(key);
+    setTimeout(() => busy.update((current) => (current === key ? null : current)), reduceMotion() ? 0 : 650);
+  };
+
+  return (
+    <Panel
+      pad={0}
+      elevation="pop"
+      style={{ width: "100%", maxWidth: 440, overflow: "hidden", display: "flex", flexDirection: "column", alignSelf: "center" }}
+    >
+      <Row gap={8} style={{ paddingHorizontal: 14, height: 52, borderBottomWidth: 1, borderBottomColor: ui().c.line, flexShrink: 0 }}>
+        <Icon name="search" size={15} tone="muted" />
+        <View style={{ flex: 1, minWidth: 0, display: "flex" }}>
+          <Field
+            value={query()}
+            onChange={onQuery}
+            onSubmit={() => runAt(hi())}
+            placeholder="Search or ask the agent"
+            accessibilityLabel="Command"
+            inputStyle={{ fontSize: 14 }}
+            style={{ minHeight: 36, paddingHorizontal: 0, backgroundColor: "transparent", boxShadow: "none" }}
+          />
+        </View>
+        <Kbd>esc</Kbd>
+      </Row>
+
+      <Scroll style={{ position: "relative", maxHeight: 248, paddingVertical: 6 }}>
+        <If when={paletteLayout(query())[hi()]?.kind !== "group"}>
+          <View
+            style={{
+              position: "absolute",
+              left: 6,
+              right: 6,
+              top: 6,
+              translate: [0, paletteTop(query(), hi()) - 6],
+              height: 36,
+              borderRadius: ui().square ? 0 : 10,
+              backgroundColor: ui().c.row,
+              transitionProperty: "transform",
+              transitionDuration: ui().motion.glide,
+              transitionTimingFunction: ui().motion.ease,
+              zIndex: 0,
+            }}
+          />
+        </If>
+        <Each of={paletteLayout(query())} key={(row) => row.key}>
+          {(row, i) => (
+            <If
+              when={row().kind === "group"}
+              else={
+                <View
+                  role="option"
+                  accessibilityState={{ selected: hi() === i() }}
+                  focusable
+                  onMouseEnter={() => hi.set(i())}
+                  onPress={() => {
+                    hi.set(i());
+                    runAt(i());
+                  }}
+                  style={{
+                    position: "relative",
+                    zIndex: 1,
+                    marginHorizontal: 6,
+                    height: 36,
+                    paddingHorizontal: 8,
+                    borderRadius: ui().square ? 0 : 10,
+                    display: "flex",
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 10,
+                    cursor: "pointer",
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 24,
+                      height: 24,
+                      borderRadius: ui().square ? 0 : 7,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      flexShrink: 0,
+                      backgroundColor: row().kind === "ask"
+                        ? ui().c.accent
+                        : hi() === i()
+                          ? ui().c.surface
+                          : toneColors(row().command?.tone).bg,
+                      transitionProperty: "background-color",
+                      transitionDuration: ui().motion.fast,
+                    }}
+                  >
+                    <If
+                      when={row().kind === "item" && busy() === row().key}
+                      else={
+                        <Icon
+                          name={row().kind === "ask" ? "sparkles" : row().command?.icon ?? "circle"}
+                          size={12}
+                          color={row().kind === "ask" ? ui().c.onAccent : toneColors(row().command?.tone).fg}
+                        />
+                      }
+                    >
+                      <Spinner size={10} />
+                    </If>
+                  </View>
+                  <Text
+                    style={[typeStyle(13, hi() === i() ? 500 : 400, ui().c.fg), { flexShrink: 1, numberOfLines: 1 }]}
+                  >
+                    {row().label}
+                  </Text>
+                  <If when={row().kind === "item" && !!row().command?.hint}>
+                    <T size={11.5} tone="muted" numberOfLines={1} style={{ flex: 1 }}>{row().command?.hint ?? ""}</T>
+                  </If>
+                  <If when={row().kind === "item" && !!row().command?.keys}>
+                    <Row gap={3} style={{ marginLeft: "auto", flexShrink: 0 }}>
+                      <Each of={row().command?.keys ?? []}>
+                        {(key) => <Kbd>{key()}</Kbd>}
+                      </Each>
+                    </Row>
+                  </If>
+                  <If when={row().kind === "ask" && hi() === i()}>
+                    <View style={{ marginLeft: "auto" }}>
+                      <Kbd>↵</Kbd>
+                    </View>
+                  </If>
+                </View>
+              }
+            >
+              <View style={{ height: 28, paddingHorizontal: 8, justifyContent: "center", position: "relative", zIndex: 1 }}>
+                <T size={10.5} weight={500} tone="muted" caps>{row().label}</T>
+              </View>
+            </If>
+          )}
+        </Each>
+      </Scroll>
+
+      <Row gap={10} style={{ height: 42, paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: ui().c.line, flexShrink: 0 }}>
+        <Row gap={5} style={{ flex: 1, minWidth: 0 }}>
+          <If when={!!status()}>
+            <Dot color={ui().c.okMark} size={5} />
+            <Text style={[typeStyle(11, 400, ui().c.fg2), { numberOfLines: 1 }]}>{status()}</Text>
+          </If>
+          <If when={!status()}>
+            <T size={11} tone="muted" numberOfLines={1}>{PALETTE_COMMANDS.length} commands</T>
+          </If>
+        </Row>
+        <Row gap={3}>
+          <IconButton icon="chevron-up" size={22} label="Previous command" onPress={() => move(-1)} />
+          <IconButton icon="chevron-down" size={22} label="Next command" onPress={() => move(1)} />
+          <T size={11} tone="muted">move</T>
+          <View style={{ width: 3 }} />
+          <Kbd>↵</Kbd>
+          <T size={11} tone="muted">run</T>
+        </Row>
+      </Row>
+    </Panel>
+  );
+}
+
+export function CommandPaletteDemo() {
+  return <CommandPalette />;
+}
+
+/* ================================================================ 5. Team memory */
+
+type SourceTone = "b" | "l" | "m" | "p" | "y";
+
+interface MemoryNote {
+  id: number;
+  text: string;
+  source: string;
+  tone: SourceTone;
+  pinned: boolean;
+}
+
+const MEMORY_NOTES: MemoryNote[] = [
+  { id: 1, text: "Headlines stay under eight words, and never end in a period.", source: "Brand guide", tone: "p", pinned: true },
+  { id: 2, text: "Design reviews happen on Thursday afternoons, not Fridays.", source: "Slack", tone: "b", pinned: false },
+  { id: 3, text: "The pricing page always ships with a yearly toggle.", source: "Notion", tone: "l", pinned: false },
+  { id: 4, text: "Use “customer” in marketing copy and “user” in product copy.", source: "Figma", tone: "m", pinned: false },
+];
+
+export function TeamMemory() {
+  const notes = signal<MemoryNote[]>(MEMORY_NOTES);
+  const draft = signal("");
+  const resetNonce = signal(0);
+  let nextId = MEMORY_NOTES.length + 1;
+
+  const add = () => {
+    const text = draft().trim();
+    if (!text) return;
+    notes.update((list) => [...list, { id: nextId, text, source: "You", tone: "y", pinned: false }]);
+    nextId += 1;
+    draft.set("");
+    resetNonce.update((nonce) => nonce + 1);
+  };
+
+  const togglePin = (id: number) => {
+    notes.update((list) => list.map((note) => (note.id === id ? { ...note, pinned: !note.pinned } : note)));
+  };
+
+  const forget = (id: number) => {
+    notes.update((list) => list.filter((note) => note.id !== id));
+  };
+
+  const ordered = () => {
+    const list = notes();
+    return [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned));
+  };
+
+  return (
+    <Panel pad={14} elevation="card" style={{ width: "100%", maxWidth: 440, display: "flex", flexDirection: "column", alignSelf: "center" }}>
+      <Row gap={12} style={{ paddingBottom: 8 }}>
+        <HeadMark icon="layers" />
+        <Col gap={0} style={{ flex: 1, minWidth: 0 }}>
+          <T size={14} weight={500}>Team memory</T>
+          <Text style={[typeStyle(12, 400, ui().c.muted), { numberOfLines: 1 }]}>
+            {`${notes().length} notes · ${notes().filter((note) => note.pinned).length} pinned`}
+          </Text>
+        </Col>
+      </Row>
+      <Divider style={{ marginBottom: 6 }} />
+      <Scroll style={{ maxHeight: 220, marginHorizontal: -6 }}>
+        <If
+          when={notes().length > 0}
+          else={
+            <Col align="center" gap={4} style={{ paddingVertical: 22 }}>
+              <T size={13} weight={500}>No memories yet</T>
+              <T size={12} tone="muted">Add one below and the agent will keep it in mind.</T>
+            </Col>
+          }
+        >
+          <Col gap={1}>
+            <Each of={ordered()}>
+              {(note) => (
+                <Row
+                  gap={8}
+                  align="flex-start"
+                  style={{
+                    paddingHorizontal: 6,
+                    paddingVertical: 8,
+                    borderRadius: ui().r.sm,
+                    backgroundColor: note().pinned ? ui().c.sel : "transparent",
+                    transitionProperty: "background-color",
+                    transitionDuration: ui().motion.fast,
+                  }}
+                  hoverStyle={{ backgroundColor: note().pinned ? ui().c.sel : ui().c.row }}
+                >
+                  <IconButton
+                    icon="pin"
+                    size={24}
+                    variant={note().pinned ? "on" : "ghost"}
+                    label={note().pinned ? "Unpin memory" : "Pin memory"}
+                    onPress={() => togglePin(note().id)}
+                    style={{ marginTop: 1 }}
+                  />
+                  <Col gap={3} style={{ flex: 1, minWidth: 0 }}>
+                    <T size={12.5} style={{ lineHeight: 18 }}>{note().text}</T>
+                    <Row gap={6}>
+                      <Tag tone={note().tone}>{note().source}</Tag>
+                      <If when={note().pinned}>
+                        <T size={10.5} tone="muted">Pinned</T>
+                      </If>
+                    </Row>
+                  </Col>
+                  <IconButton
+                    icon="trash"
+                    size={24}
+                    label="Forget memory"
+                    onPress={() => forget(note().id)}
+                    style={{ marginTop: 1 }}
+                  />
+                </Row>
+              )}
+            </Each>
+          </Col>
+        </If>
+      </Scroll>
+      <Row gap={8} style={{ paddingTop: 10, marginTop: 4, borderTopWidth: 1, borderTopColor: ui().c.line }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Each of={[resetNonce()]} key={(nonce) => nonce}>
+            {() => (
+              <Field
+                value={draft()}
+                onChange={(value) => draft.set(value)}
+                onSubmit={add}
+                placeholder="Add something the team should remember"
+                accessibilityLabel="New memory"
+                style={{ minHeight: 36 }}
+              />
+            )}
+          </Each>
+        </View>
+        <Each of={[draft().trim() ? "on" : "off"]} key={(state) => state}>
+          {(state) => (
+            <Pill size="sm" variant="primary" icon="plus" disabled={state() === "off"} onPress={add}>Add</Pill>
+          )}
+        </Each>
+      </Row>
+    </Panel>
+  );
+}
+
+export function TeamMemoryDemo() {
+  return <TeamMemory />;
+}
+
+/* ================================================================ 6. Tools and connections */
+
+interface ToolLink {
+  id: string;
+  name: string;
+  detail: string;
+  label: string;
+  bg: string;
+  fg: string;
+  on: boolean;
+}
+
+function toolLinks(): ToolLink[] {
+  const c = ui().c;
+  return [
+    { id: "github", name: "GitHub", detail: "Repos, issues and pull requests", label: "G", bg: c.ink, fg: c.onInk, on: true },
+    { id: "linear", name: "Linear", detail: "Projects, cycles and issues", label: "L", bg: c.pl, fg: "#ffffff", on: true },
+    { id: "slack", name: "Slack", detail: "Channels, threads and files", label: "S", bg: c.pm, fg: inkOn(c.pm), on: false },
+  ];
+}
+
+export function ToolsAndConnections() {
+  const tools = signal<ToolLink[]>(toolLinks());
+  const toggle = (id: string) => {
+    tools.update((list) => list.map((tool) => (tool.id === id ? { ...tool, on: !tool.on } : tool)));
+  };
+  const connected = () => tools().filter((tool) => tool.on).length;
+  return (
+    <Panel pad={14} elevation="card" style={{ width: "100%", maxWidth: 440, display: "flex", flexDirection: "column", alignSelf: "center" }}>
+      <Row gap={12} style={{ paddingBottom: 8 }}>
+        <HeadMark icon="link" />
+        <Col gap={0} style={{ flex: 1, minWidth: 0 }}>
+          <T size={14} weight={500}>Tools and connections</T>
+          <Text style={[typeStyle(12, 400, ui().c.muted), { numberOfLines: 1 }]}>
+            {`${connected()} of ${tools().length} connected`}
+          </Text>
+        </Col>
+      </Row>
+      <Divider />
+      <Col gap={0} style={{ paddingVertical: 4 }}>
+        <Each of={tools()}>
+          {(tool) => (
+            <Row gap={12} style={{ paddingVertical: 9 }}>
+              <View style={{ opacity: tool().on ? 1 : 0.5, transitionProperty: "opacity", transitionDuration: ui().motion.fast }}>
+                <BrandTile label={tool().label} bg={tool().bg} fg={tool().fg} />
+              </View>
+              <Col gap={1} style={{ flex: 1, minWidth: 0 }}>
+                <Row gap={6}>
+                  <T size={13} weight={500} tone={tool().on ? "fg" : "muted"} numberOfLines={1}>{tool().name}</T>
+                  <Dot color={tool().on ? ui().c.okMark : ui().c.faint} size={5} />
+                </Row>
+                <T size={11.5} tone={tool().on ? "muted" : "faint"} numberOfLines={1}>
+                  {tool().on ? tool().detail : "Off · the agent cannot reach it"}
+                </T>
+              </Col>
+              <Switch checked={tool().on} onChange={() => toggle(tool().id)} label={`Use ${tool().name}`} />
+            </Row>
+          )}
+        </Each>
+      </Col>
+      <Row gap={6} style={{ paddingTop: 10, borderTopWidth: 1, borderTopColor: ui().c.line }}>
+        <If when={connected() > 0} else={<Dot color={ui().c.faint} size={5} />}>
+          <LiveDot color={ui().c.okMark} size={5} />
+        </If>
+        <Text style={typeStyle(11, 400, ui().c.muted)}>
+          {connected() === tools().length ? "Every tool is connected" : `${tools().length - connected()} tool${tools().length - connected() === 1 ? "" : "s"} off`}
+        </Text>
+        <View style={{ flex: 1 }} />
+        <T size={11} tone="faint">Agent access</T>
+      </Row>
+    </Panel>
+  );
+}
+
+export function ToolsAndConnectionsDemo() {
+  return <ToolsAndConnections />;
+}
+
+/* ================================================================ 7. Knowledge sources */
+
+type SourceKind = "web" | "folder" | "pdf" | "md";
+type SourceState = "ready" | "indexing";
+
+interface KnowledgeItem {
+  id: string;
+  name: string;
+  kind: SourceKind;
+  count: number;
+  unit: "pages" | "files";
+  done: number;
+  state: SourceState;
+  synced?: string;
+  chunks: number;
+}
+
+const KNOWLEDGE_SOURCES: KnowledgeItem[] = [
+  { id: "product", name: "Product docs", kind: "web", count: 142, unit: "pages", done: 142, state: "ready", synced: "2m ago", chunks: 1204 },
+  { id: "design", name: "Design system", kind: "folder", count: 86, unit: "files", done: 62, state: "indexing", chunks: 964 },
+  { id: "brand", name: "Brand guide.pdf", kind: "pdf", count: 24, unit: "pages", done: 24, state: "ready", synced: "1h ago", chunks: 188 },
+  { id: "api", name: "API reference", kind: "web", count: 38, unit: "pages", done: 38, state: "ready", synced: "Yesterday", chunks: 310 },
+];
+
+function sourceMeta(kind: SourceKind) {
+  const c = ui().c;
+  switch (kind) {
+    case "folder": return { icon: "folder" as IconName, label: "FOLDER", fg: c.pm, bg: c.pmBg };
+    case "pdf": return { icon: "file" as IconName, label: "PDF", fg: c.pr, bg: c.prBg };
+    case "md": return { icon: "file" as IconName, label: "MD", fg: c.pl, bg: c.plBg };
+    default: return { icon: "globe" as IconName, label: "WEB", fg: c.pb, bg: c.pbBg };
+  }
+}
+
+const fmt = (value: number) => value.toLocaleString("en-US");
+
+export function KnowledgeSources() {
+  const sources = signal<KnowledgeItem[]>(KNOWLEDGE_SOURCES);
+
+  effect(() => {
+    if (!sources().some((source) => source.state === "indexing") || reduceMotion()) return;
+    const id = setInterval(() => {
+      sources.update((list) => list.map((source) => {
+        if (source.state !== "indexing") return source;
+        const next = Math.min(source.count, source.done + Math.max(1, Math.round(source.count / 26)));
+        if (next >= source.count) return { ...source, done: source.count, state: "ready", synced: "just now" };
+        return { ...source, done: next };
+      }));
+    }, 420);
+    return () => clearInterval(id);
+  });
+
+  const reindex = (id: string) => {
+    const instant = reduceMotion();
+    sources.update((list) => list.map((source) => {
+      if (source.id !== id) return source;
+      return instant
+        ? { ...source, done: source.count, state: "ready", synced: "just now" }
+        : { ...source, done: 0, state: "indexing" };
+    }));
+  };
+
+  const indexing = () => sources().filter((source) => source.state === "indexing").length;
+  const chunks = () => sources().reduce((total, source) => total + source.chunks, 0);
+
+  return (
+    <Panel pad={14} elevation="card" style={{ width: "100%", maxWidth: 440, display: "flex", flexDirection: "column", alignSelf: "center" }}>
+      <Row gap={12} style={{ paddingBottom: 8 }}>
+        <HeadMark icon="database" />
+        <Col gap={0} style={{ flex: 1, minWidth: 0 }}>
+          <T size={14} weight={500}>Knowledge sources</T>
+          <Text style={[typeStyle(12, 400, ui().c.muted), { numberOfLines: 1 }]}>
+            {`${sources().length} sources · ${fmt(chunks())} chunks${indexing() ? ` · ${indexing()} indexing` : ""}`}
+          </Text>
+        </Col>
+      </Row>
+      <Divider />
+      <Col gap={0} style={{ paddingVertical: 3 }}>
+        <Each of={sources()}>
+          {(source) => {
+            const meta = sourceMeta(source().kind);
+            const percent = Math.round((source().done / Math.max(1, source().count)) * 100);
+            return (
+              <Row gap={12} style={{ paddingVertical: 8 }}>
+                <View
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: ui().square ? 0 : 8,
+                    backgroundColor: meta.bg,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
+                  }}
+                >
+                  <Icon name={meta.icon} size={13} color={meta.fg} />
+                </View>
+                <Col gap={2} style={{ flex: 1, minWidth: 0 }}>
+                  <Row gap={7}>
+                    <T size={12.5} weight={500} numberOfLines={1} style={{ flexShrink: 1 }}>{source().name}</T>
+                    <FileTypeChip label={meta.label} fg={meta.fg} bg={meta.bg} />
+                  </Row>
+                  <If
+                    when={source().state === "indexing"}
+                    else={
+                      <Row gap={5}>
+                        <Icon name="check" size={10} tone="ok" />
+                        <T size={11} tone="muted" numberOfLines={1}>
+                          {source().count} {source().unit} · Synced {source().synced ?? "just now"}
+                        </T>
+                      </Row>
+                    }
+                  >
+                    <Row gap={7}>
+                      <MiniProgress value={percent} />
+                      <T size={11} tone="muted" style={{ fontVariant: ["tabular-nums"] }} numberOfLines={1}>
+                        {fmt(source().done)} of {source().count} {source().unit}
+                      </T>
+                    </Row>
+                  </If>
+                </Col>
+                <IconButton
+                  icon="refresh"
+                  size={26}
+                  variant={source().state === "indexing" ? "on" : "ghost"}
+                  label={`Reindex ${source().name}`}
+                  disabled={source().state === "indexing"}
+                  onPress={() => reindex(source().id)}
+                />
+              </Row>
+            );
+          }}
+        </Each>
+      </Col>
+      <Divider style={{ marginTop: 4 }} />
+      <Row gap={6} style={{ paddingTop: 9 }}>
+        <Icon name="check-circle" size={11} tone="ok" />
+        <Text style={typeStyle(11, 400, ui().c.muted)}>{`${fmt(chunks())} chunks indexed across ${sources().length} sources`}</Text>
+      </Row>
+    </Panel>
+  );
+}
+
+export function KnowledgeSourcesDemo() {
+  return <KnowledgeSources />;
+}
+
+/* ================================================================ 8. Recurring jobs */
+
+type JobResult = "passed" | "running" | "never";
+
+interface RecurringJob {
+  id: string;
+  name: string;
+  schedule: string;
+  next: string;
+  enabled: boolean;
+  result: JobResult;
+  ago?: string;
+  icon: IconName;
+}
+
+const RECURRING_JOBS: RecurringJob[] = [
+  { id: "qa", name: "Weekly design QA", schedule: "Every Monday · 9:00", next: "Next in 2 days", enabled: true, result: "passed", ago: "5 days ago", icon: "calendar" },
+  { id: "digest", name: "Competitor digest", schedule: "Every day · 8:00", next: "Next in 17h", enabled: true, result: "passed", ago: "Today 8:00", icon: "globe" },
+  { id: "retro", name: "Sprint retro notes", schedule: "Every Friday · 16:00", next: "Paused", enabled: false, result: "passed", ago: "Fri 16:00", icon: "refresh" },
+];
+
+export function RecurringJobs() {
+  const jobs = signal<RecurringJob[]>(RECURRING_JOBS);
+
+  const toggle = (id: string) => {
+    jobs.update((list) => list.map((job) => (job.id === id ? { ...job, enabled: !job.enabled, next: job.enabled ? "Paused" : "Next run scheduled" } : job)));
+  };
+
+  const runNow = (id: string) => {
+    jobs.update((list) => list.map((job) => (job.id === id ? { ...job, result: "running" } : job)));
+    setTimeout(() => {
+      jobs.update((list) => list.map((job) => (job.id === id && job.result === "running" ? { ...job, result: "passed", ago: "just now" } : job)));
+    }, reduceMotion() ? 0 : 1300);
+  };
+
+  const active = () => jobs().filter((job) => job.enabled).length;
+
+  return (
+    <Panel pad={14} elevation="card" style={{ width: "100%", maxWidth: 440, display: "flex", flexDirection: "column", alignSelf: "center" }}>
+      <Row gap={12} style={{ paddingBottom: 8 }}>
+        <HeadMark icon="clock" />
+        <Col gap={0} style={{ flex: 1, minWidth: 0 }}>
+          <T size={14} weight={500}>Recurring jobs</T>
+          <Text style={[typeStyle(12, 400, ui().c.muted), { numberOfLines: 1 }]}>
+            {`${jobs().length} schedules · ${active()} active`}
+          </Text>
+        </Col>
+      </Row>
+      <Divider />
+      <Col gap={0} style={{ paddingVertical: 2 }}>
+        <Each of={jobs()}>
+          {(job) => (
+            <Row gap={12} style={{ paddingVertical: 9, opacity: job().enabled ? 1 : 0.6, transitionProperty: "opacity", transitionDuration: ui().motion.fast }}>
+              <View
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: ui().square ? 0 : 8,
+                  backgroundColor: job().enabled ? ui().c.chip : ui().c.ghost,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
+                }}
+              >
+                <Icon name={job().icon} size={13} tone={job().enabled ? "fg2" : "muted"} />
+              </View>
+              <Col gap={1} style={{ flex: 1, minWidth: 0 }}>
+                <T size={12.5} weight={500} tone={job().enabled ? "fg" : "muted"} numberOfLines={1}>{job().name}</T>
+                <Row gap={5}>
+                  <T size={11} tone="muted" numberOfLines={1}>{job().schedule}</T>
+                  <Dot color={ui().c.faint} size={3} />
+                  <T size={11} tone={job().enabled ? "fg2" : "muted"} numberOfLines={1}>{job().enabled ? job().next : "Paused"}</T>
+                </Row>
+                <Row gap={5}>
+                  <If
+                    when={job().result === "running"}
+                    else={
+                      <Row gap={5}>
+                        <Icon name="check" size={10} tone="ok" />
+                        <T size={10.5} tone="muted" numberOfLines={1}>Passed {job().ago ?? "recently"}</T>
+                      </Row>
+                    }
+                  >
+                    <Row gap={5}>
+                      <Spinner size={9} />
+                      <T size={10.5} tone="accentFg">Running now</T>
+                    </Row>
+                  </If>
+                </Row>
+              </Col>
+              <Row gap={8}>
+                <Pill
+                  size="sm"
+                  variant="ghost"
+                  disabled={!job().enabled || job().result === "running"}
+                  onPress={() => runNow(job().id)}
+                >
+                  Run now
+                </Pill>
+                <Switch checked={job().enabled} onChange={() => toggle(job().id)} label={job().name} />
+              </Row>
+            </Row>
+          )}
+        </Each>
+      </Col>
+      <Row gap={6} style={{ paddingTop: 9, borderTopWidth: 1, borderTopColor: ui().c.line }}>
+        <LiveDot color={ui().c.okMark} size={5} />
+        <T size={11} tone="muted">Next run in 17 hours</T>
+        <View style={{ flex: 1 }} />
+        <T size={11} tone="faint">All times local</T>
+      </Row>
+    </Panel>
+  );
+}
+
+export function RecurringJobsDemo() {
+  return <RecurringJobs />;
+}
+
+/* ================================================================ 9. File explorer */
+
+type FileStatus = "M" | "A" | "D";
+
+interface FileNode {
+  name: string;
+  status?: FileStatus;
+  children?: FileNode[];
+}
+
+const FILE_TREE: FileNode[] = [
+  {
+    name: "src",
+    children: [
+      {
+        name: "components",
+        children: [
+          { name: "Button.tsx", status: "M" },
+          { name: "CommandPalette.tsx", status: "A" },
+          { name: "ToolRail.tsx", status: "M" },
+          { name: "FileTree.tsx" },
+        ],
+      },
+      {
+        name: "styles",
+        children: [
+          { name: "tokens.css", status: "M" },
+          { name: "globals.css" },
+        ],
+      },
+      { name: "App.tsx", status: "M" },
+      { name: "main.tsx" },
+    ],
+  },
+  {
+    name: "public",
+    children: [
+      { name: "logo.svg", status: "A" },
+      { name: "og.png" },
+    ],
+  },
+  { name: "package.json", status: "M" },
+  { name: "README.md" },
+];
+
+interface FlatFile {
+  path: string;
+  name: string;
+  depth: number;
+  folder: boolean;
+  open: boolean;
+  status?: FileStatus;
+  changedInside: boolean;
+}
+
+const hasMatch = (node: FileNode, query: string): boolean =>
+  !query || node.name.toLowerCase().includes(query) || !!node.children?.some((child) => hasMatch(child, query));
+
+const containsChange = (node: FileNode): boolean =>
+  !!node.status || !!node.children?.some((child) => containsChange(child));
+
+const countChanges = (nodes: FileNode[]): number =>
+  nodes.reduce((total, node) => total + (node.children ? countChanges(node.children) : node.status ? 1 : 0), 0);
+
+function flattenFiles(nodes: FileNode[], open: string[], query: string, prefix = "", depth = 0): FlatFile[] {
+  const rows: FlatFile[] = [];
+  for (const node of nodes) {
+    if (!hasMatch(node, query)) continue;
+    const path = prefix ? `${prefix}/${node.name}` : node.name;
+    const folder = !!node.children;
+    const isOpen = folder && (!!query || open.includes(path));
+    rows.push({ path, name: node.name, depth, folder, open: isOpen, status: node.status, changedInside: folder && containsChange(node) });
+    if (folder && isOpen) rows.push(...flattenFiles(node.children!.filter((child) => hasMatch(child, query)), open, query, path, depth + 1));
+  }
+  return rows;
+}
+
+function fileIcon(name: string): IconName {
+  if (/\.tsx?$/.test(name)) return "code";
+  if (/\.css$/.test(name)) return "grid";
+  if (/\.svg$|\.png$/.test(name)) return "star";
+  if (/\.json$/.test(name)) return "sliders";
+  return "file";
+}
+
+const STATUS_COLOR = (status: FileStatus) => (status === "A" ? ui().c.ok : status === "D" ? ui().c.bad : ui().c.warn);
+
+export function FileExplorer() {
+  const open = signal<string[]>(["src", "src/components"]);
+  const selected = signal("src/components/CommandPalette.tsx");
+  const query = signal("");
+  const resetNonce = signal(0);
+
+  const toggleFolder = (path: string) => {
+    open.update((paths) => (paths.includes(path) ? paths.filter((item) => item !== path) : [...paths, path]));
+  };
+
+  const clearFilter = () => {
+    query.set("");
+    resetNonce.update((nonce) => nonce + 1);
+  };
+
+  const rows = () => flattenFiles(FILE_TREE, open(), query().trim().toLowerCase());
+
+  return (
+    <Panel pad={14} elevation="card" style={{ width: "100%", maxWidth: 440, display: "flex", flexDirection: "column", alignSelf: "center" }}>
+      <Row gap={8} style={{ paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: ui().c.line }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Each of={[resetNonce()]} key={(nonce) => nonce}>
+            {() => (
+              <Field
+                value={query()}
+                onChange={(value) => query.set(value)}
+                placeholder="Filter files"
+                icon="search"
+                accessibilityLabel="Filter files"
+                style={{ minHeight: 34 }}
+              />
+            )}
+          </Each>
+        </View>
+        <View
+          style={{
+            height: 28,
+            paddingHorizontal: 8,
+            borderRadius: ui().r.pill,
+            backgroundColor: ui().c.chip,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <T size={10.5} tone="muted" style={{ fontVariant: ["tabular-nums"] }}>{countChanges(FILE_TREE)} changed</T>
+        </View>
+      </Row>
+
+      <Scroll style={{ maxHeight: 246, paddingVertical: 4 }}>
+        <If
+          when={rows().length > 0}
+          else={
+            <Col align="center" gap={4} style={{ paddingVertical: 22 }}>
+              <T size={13} weight={500}>No matching files</T>
+              <Text style={typeStyle(12, 400, ui().c.muted)}>{`Nothing in the project is called “${query().trim()}”.`}</Text>
+              <Pill size="sm" variant="line" onPress={clearFilter}>Clear filter</Pill>
+            </Col>
+          }
+        >
+          <Col gap={0}>
+            <Each of={rows()} key={(row) => row.path}>
+              {(row) => (
+                <View
+                  role="treeitem"
+                  focusable
+                  accessibilityState={{ selected: !row().folder && selected() === row().path, expanded: row().folder ? row().open : undefined }}
+                  onPress={() => {
+                    if (row().folder) toggleFolder(row().path);
+                    else selected.set(row().path);
+                  }}
+                  style={{
+                    height: 28,
+                    paddingLeft: 7 + row().depth * 14,
+                    paddingRight: 8,
+                    borderRadius: ui().r.sm,
+                    display: "flex",
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                    cursor: "pointer",
+                    backgroundColor: !row().folder && selected() === row().path ? ui().c.accentBg : "transparent",
+                    transitionProperty: "background-color",
+                    transitionDuration: ui().motion.fast,
+                    transitionTimingFunction: ui().motion.ease,
+                  }}
+                  hoverStyle={{ backgroundColor: !row().folder && selected() === row().path ? ui().c.accentBg : ui().c.row }}
+                  activeStyle={{ opacity: 0.85 }}
+                >
+                  <View style={{ width: 13, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                    <If when={row().folder}>
+                      <If when={row().open} else={<Icon name="chevron-right" size={10} tone="muted" />}>
+                        <Icon name="chevron-down" size={10} tone="muted" />
+                      </If>
+                    </If>
+                  </View>
+                  <Icon name={row().folder ? "folder" : fileIcon(row().name)} size={12} tone={row().folder ? "fg2" : "muted"} />
+                  <Text
+                    style={[
+                      typeStyle(12.5, 400, row().status === "D" ? ui().c.muted : selected() === row().path ? ui().c.fg : ui().c.fg2),
+                      { flex: 1, numberOfLines: 1, textDecorationLine: row().status === "D" ? "line-through" : undefined },
+                    ]}
+                  >
+                    {row().name}
+                  </Text>
+                  <If
+                    when={!!row().status}
+                    else={
+                      <If when={row().folder && row().changedInside}>
+                        <View style={{ width: 14, alignItems: "flex-end", justifyContent: "center" }}>
+                          <Dot color={ui().c.accentMark} size={5} />
+                        </View>
+                      </If>
+                    }
+                  >
+                    <T size={10.5} weight={600} color={STATUS_COLOR(row().status ?? "M")} style={{ width: 14, textAlign: "right" }}>
+                      {row().status ?? ""}
+                    </T>
+                  </If>
+                </View>
+              )}
+            </Each>
+          </Col>
+        </If>
+      </Scroll>
+
+      <Row gap={6} style={{ paddingTop: 9, marginTop: 2, borderTopWidth: 1, borderTopColor: ui().c.line }}>
+        <Text
+          style={[typeStyle(10.5, 400, ui().c.muted, true), { flex: 1, numberOfLines: 1 }]}
+        >
+          {selected() || `${countChanges(FILE_TREE)} files changed by the agent`}
+        </Text>
+        <Text style={typeStyle(10, 400, ui().c.faint)}>{`${rows().length} rows`}</Text>
+      </Row>
+    </Panel>
+  );
+}
+
+export function FileExplorerDemo() {
+  return <FileExplorer />;
+}
