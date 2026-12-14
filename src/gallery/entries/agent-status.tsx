@@ -47,7 +47,7 @@ export const agentStatusEntries: ComponentEntry[] = [
     category: "agent-status",
     description: "The live trace, written as the agent works, then folded away to one quiet line.",
     demo: Thinking,
-    hint: "Click the header to fold the trace away.",
+    hint: "Click the header to fold the trace; it folds itself when the work ends.",
     code: `import { Thinking } from "./designme";
 
 <Thinking />`,
@@ -60,7 +60,7 @@ export const agentStatusEntries: ComponentEntry[] = [
     category: "agent-status",
     description: "The agent's plan, notes, sources and edits, gathered after it thinks.",
     demo: ReasoningTrail,
-    hint: "Switch Plan, Notes, Sources and Edits.",
+    hint: "Fold the header, then switch Plan, Notes, Sources and Edits.",
     code: `import { ReasoningTrail } from "./designme";
 
 <ReasoningTrail />`,
@@ -73,7 +73,7 @@ export const agentStatusEntries: ComponentEntry[] = [
     category: "agent-status",
     description: "Named steps with a progress track and four loaders to pick from.",
     demo: StepLoader,
-    hint: "Pick Radar, Dots, Ring or Bars.",
+    hint: "Pick Radar, Dots, Ring or Bars; click the row to list every step.",
     code: `import { StepLoader } from "./designme";
 
 <StepLoader />`,
@@ -84,8 +84,9 @@ export const agentStatusEntries: ComponentEntry[] = [
     id: "thinking-states",
     name: "Thinking states",
     category: "agent-status",
-    description: "Six thinking indicators, each with a status line, ready to drop into a chat.",
+    description: "Six thinking indicators to pick from, each with a stepped status line, ready for a chat.",
     demo: ThinkingStates,
+    hint: "Pick an indicator; the status line and its clock take turns.",
     code: `import { ThinkingStates } from "./designme";
 
 <ThinkingStates />`,
@@ -98,7 +99,7 @@ export const agentStatusEntries: ComponentEntry[] = [
     category: "agent-status",
     description: "How full the context is and what fills it, with Compact to free room.",
     demo: ContextMeter,
-    hint: "Hover a part, then compact.",
+    hint: "Open the pill, hover a part, then compact or undo.",
     code: `import { ContextMeter } from "./designme";
 
 <ContextMeter />`,
@@ -111,7 +112,7 @@ export const agentStatusEntries: ComponentEntry[] = [
     category: "agent-status",
     description: "Live credit and token spend, with a cap that pauses the run.",
     demo: RunCost,
-    hint: "Let the run reach the cap, then resume it.",
+    hint: "Watch the cap pause the run, then raise the cap to finish.",
     code: `import { RunCost } from "./designme";
 
 <RunCost />`,
@@ -122,8 +123,9 @@ export const agentStatusEntries: ComponentEntry[] = [
     id: "toast",
     name: "Toast",
     category: "agent-status",
-    description: "A background job in one toast, from start to finish.",
+    description: "A background job in one toast, from start to finish, with steps and a stop button.",
     demo: Toast,
+    hint: "Open the steps, then stop or close the job.",
     code: `import { Toast } from "./designme";
 
 <Toast />`,
@@ -136,7 +138,7 @@ export const agentStatusEntries: ComponentEntry[] = [
     category: "agent-status",
     description: "Agent notifications that stack, fan out on hover, and can be dismissed.",
     demo: ToastStack,
-    hint: "Hover the stack to fan it out.",
+    hint: "Hover or focus the stack to fan it out; Escape dismisses a card.",
     code: `import { ToastStack } from "./designme";
 
 <ToastStack />`,
@@ -147,8 +149,9 @@ export const agentStatusEntries: ComponentEntry[] = [
     id: "parallel-agents",
     name: "Parallel agents",
     category: "agent-status",
-    description: "Several agents working in parallel, each with its own lane and hand-offs.",
+    description: "Several agents working in parallel, each with its own lane, status and hand-offs.",
     demo: ParallelAgents,
+    hint: "Pause all, or open a lane to see what it did.",
     code: `import { ParallelAgents } from "./designme";
 
 <ParallelAgents />`,
@@ -159,8 +162,9 @@ export const agentStatusEntries: ComponentEntry[] = [
     id: "delegation-tree",
     name: "Delegation tree",
     category: "agent-status",
-    description: "An orchestrator and its sub-agents, with cost rolled up per branch.",
+    description: "An orchestrator and its sub-agents, with cost and tokens rolled up per branch.",
     demo: DelegationTree,
+    hint: "Fold a branch, select a row, or use the arrow keys.",
     code: `import { DelegationTree } from "./designme";
 
 <DelegationTree />`,
@@ -199,7 +203,7 @@ export const agentStatusEntries: ComponentEntry[] = [
     category: "agent-status",
     description: "The agent's searches as a trail: what it asked, what came back, what it read or skipped.",
     demo: WebSearch,
-    hint: "Open a search, point at a source.",
+    hint: "Open a search, point at a source or a citation in the answer.",
     code: `import { WebSearch } from "./designme";
 
 <WebSearch />`,
@@ -212,7 +216,7 @@ export const agentStatusEntries: ComponentEntry[] = [
     category: "agent-status",
     description: "Every model and tool step of a run on one time axis.",
     demo: AgentRunTimeline,
-    hint: "Hover a bar for its time and cost.",
+    hint: "Watch the playhead sweep the run; hover a bar for its time and cost.",
     code: `import { AgentRunTimeline } from "./designme";
 
 <AgentRunTimeline />`,

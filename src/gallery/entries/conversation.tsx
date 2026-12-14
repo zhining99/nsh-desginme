@@ -86,7 +86,7 @@ export const conversationEntries: ComponentEntry[] = [
 
 <ModelPicker defaultModel="sonnet" />`,
     tags: ["models", "settings", "effort"],
-    stageHeight: 400,
+    stageHeight: 500,
   },
   {
     id: "attachment-tray",

@@ -16,7 +16,7 @@ import { Input } from "nsh/base";
 import {
   Col,
   Divider,
-  MenuRow,
+  GlideSurface,
   Panel,
   Pill,
   Reveal,
@@ -24,6 +24,7 @@ import {
   Shimmer,
   Spinner,
   glyph,
+  staggerDelay,
   toneColor,
   type IconName,
   type Tone,
@@ -464,6 +465,7 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
   const copied = signal(false);
 
   let timers: number[] = [];
+  let copyTimer: number | undefined;
   const later = (ms: number, fn: () => void) => {
     timers.push(setTimeout(fn, ms));
   };
@@ -477,6 +479,7 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
   };
   const start = (q: string) => {
     clearTimers();
+    clearTimeout(copyTimer);
     question.set(q);
     text.set("");
     phase.set("thinking");
@@ -503,7 +506,10 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
   };
   effect(() => {
     start(first);
-    return () => clearTimers();
+    return () => {
+      clearTimers();
+      clearTimeout(copyTimer);
+    };
   });
 
   const active = () => pinned() ?? hovered();
@@ -515,7 +521,8 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
   const copy = () => {
     Clipboard.writeText(plain());
     copied.set(true);
-    later(1500, () => copied.set(false));
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => copied.set(false), 1500);
   };
   const pick = (n: number) => {
     const next = pinned() === n ? null : n;
@@ -529,7 +536,16 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
     : { background: s.color ?? ui().c.c1, color: "#ffffff", ring: undefined });
 
   return (
-    <Col gap={14} style={{ width: "100%", maxWidth: 430, alignSelf: "center" }}>
+    <Col
+      gap={14}
+      style={{ width: "100%", maxWidth: 430, alignSelf: "center" }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && (pinned() !== null || listOpen())) {
+          pinned.set(null);
+          listOpen.set(false);
+        }
+      }}
+    >
       <Bubble>{question()}</Bubble>
 
       <If when={phase() === "thinking"}>
@@ -539,6 +555,7 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
         </Row>
       </If>
 
+      <View style={{ position: "relative", paddingBottom: 84 }}>
       <If when={phase() !== "thinking"}>
         <Row gap={8} align="center">
           <View
@@ -591,7 +608,7 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
         </View>
       </If>
 
-      <View style={{ display: "flex", flexDirection: "row", flexWrap: "wrap" }}>
+      <View style={{ display: "flex", flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
         <Each of={liveWords(text(), phase() !== "done")} key="index">
           {(w) => (
             <LiveWord
@@ -603,36 +620,42 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
             />
           )}
         </Each>
+        <If when={phase() === "answering"}>
+          <Shimmer style={{ fontSize: 14, lineHeight: 23, paddingLeft: 2 }}>▍</Shimmer>
+        </If>
       </View>
 
       <If when={activeSource()}>
         {(s) => (
-          <Reveal>
-            <Panel pad={12} elevation="toast" style={{ alignSelf: "flex-start", maxWidth: 330, marginTop: -4 }}>
-              <Row gap={10}>
-                <View
-                  style={{
-                    width: 20,
-                    height: 20,
-                    borderRadius: ui().r.tiny,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    backgroundColor: badge(s()).background,
-                    boxShadow: badge(s()).ring,
-                  }}
-                >
-                  <TT size={10} weight={500} color={badge(s()).color}>{s().mark ?? s().title.charAt(0)}</TT>
-                </View>
-                <Col gap={1} style={{ flex: 1 }}>
-                  <TT size={13} weight={500}>{s().title}</TT>
-                  <TT size={12} tone="muted">{s().detail}</TT>
-                </Col>
-                <Glyph name="external" size={13} tone="muted" />
-              </Row>
-            </Panel>
-          </Reveal>
+          <View style={{ position: "absolute", top: "100%", left: 0, zIndex: 40 }}>
+            <Reveal>
+              <Panel pad={12} elevation="toast" style={{ maxWidth: 330 }}>
+                <Row gap={10}>
+                  <View
+                    style={{
+                      width: 20,
+                      height: 20,
+                      borderRadius: ui().r.tiny,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: badge(s()).background,
+                      boxShadow: badge(s()).ring,
+                    }}
+                  >
+                    <TT size={10} weight={500} color={badge(s()).color}>{s().mark ?? s().title.charAt(0)}</TT>
+                  </View>
+                  <Col gap={1} style={{ flex: 1 }}>
+                    <TT size={13} weight={500}>{s().title}</TT>
+                    <TT size={12} tone="muted">{s().detail}</TT>
+                  </Col>
+                  <Glyph name="external" size={13} tone="muted" />
+                </Row>
+              </Panel>
+            </Reveal>
+          </View>
         )}
       </If>
+      </View>
 
       <If when={phase() === "done"}>
         <Col gap={12}>
@@ -684,7 +707,7 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
                   )}
                 </Each>
               </Row>
-              <TT size={12.5} tone="fg2">{sources.length} sources</TT>
+              <TT size={12.5} tone="fg2">{sources.length} {sources.length === 1 ? "source" : "sources"}</TT>
               <Glyph
                 name="chevron-down"
                 size={11}
@@ -702,7 +725,8 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
           <If when={listOpen()}>
             <Col gap={2} style={{ marginHorizontal: -8 }}>
               <Each of={sources} key="index">
-                {(s) => (
+                {(s, i) => (
+                  <Reveal delay={staggerDelay(i())}>
                   <View
                     role="button"
                     focusable
@@ -740,6 +764,7 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
                     <TT size={12} tone="muted" numberOfLines={1} style={{ flex: 1 }}>{s().detail}</TT>
                     <Glyph name="external" size={11} tone="muted" />
                   </View>
+                  </Reveal>
                 )}
               </Each>
             </Col>
@@ -747,10 +772,11 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
         </Col>
       </If>
 
-      <If when={phase() === "done" && !listOpen()}>
+      <If when={phase() === "done"}>
         <Col gap={6} align="flex-start">
           <Each of={followUps} key="index">
-            {(q) => (
+            {(q, i) => (
+              <Reveal delay={staggerDelay(i())}>
               <View
                 role="button"
                 focusable
@@ -773,6 +799,7 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
                 <Glyph name="chevron-right" size={11} tone="muted" />
                 <TT size={13} tone="fg2">{q()}</TT>
               </View>
+              </Reveal>
             )}
           </Each>
         </Col>
@@ -887,6 +914,8 @@ export function Composer(props: ComposerProps = {}) {
   const menu = signal<"context" | "mode" | null>(null);
   const listening = signal(false);
   const seconds = signal(0);
+  const busy = signal(false);
+  let replyTimer: number | undefined;
 
   effect(() => {
     if (!listening()) return;
@@ -902,44 +931,93 @@ export function Composer(props: ComposerProps = {}) {
     if (attachments().some((f) => f.key === "shot")) return;
     attachments.update((list) => [...list, { key: "shot", label: "hero-shot.png" }]);
   };
+  const stop = () => {
+    clearTimeout(replyTimer);
+    busy.set(false);
+  };
   const send = () => {
-    if (!canSend()) return;
+    if (!canSend() || busy()) return;
     thread.update((list) => [...list, text().trim()].slice(-2));
     text.set("");
     attachments.set([]);
+    busy.set(true);
+    clearTimeout(replyTimer);
+    replyTimer = setTimeout(() => busy.set(false), 1400);
   };
   const options = () => (menu() === "context" ? CONTEXTS : MODES);
   const pick = (value: string) => {
+    const from = menu() === "context" ? CONTEXTS : MODES;
+    if (!from.some((o) => o.value === value)) return;
     if (menu() === "context") context.set(value);
     else mode.set(value);
     menu.set(null);
   };
+  effect(() => () => clearTimeout(replyTimer));
   const startListening = () => {
     seconds.set(0);
     listening.set(true);
   };
 
   return (
-    <Col gap={12} style={{ width: "100%", maxWidth: 430, alignSelf: "center" }}>
+    <Col
+      gap={12}
+      style={{ width: "100%", maxWidth: 430, alignSelf: "center", position: "relative" }}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        if (menu() !== null) menu.set(null);
+        else if (listening()) listening.set(false);
+        else if (busy()) stop();
+      }}
+    >
       <Each of={thread()} key="index">
         {(message) => <Bubble>{message()}</Bubble>}
       </Each>
 
       <If when={ menu() !== null }>
-        <Panel pad={6} elevation="pop" radius={ui().r.inner} style={{ alignSelf: "flex-end", width: 270 }}>
+        <Panel
+          pad={6}
+          elevation="pop"
+          radius={ui().r.inner}
+          style={{
+            position: "absolute", bottom: 62, width: 270, zIndex: 40,
+            left: menu() === "context" ? 8 : undefined,
+            right: menu() === "mode" ? 8 : undefined,
+          }}
+        >
           <TT size={11} tone="muted" style={{ paddingHorizontal: 8, paddingTop: 4, paddingBottom: 4 }}>
             {menu() === "context" ? "Working on" : "The agent may"}
           </TT>
           <Each of={options()} key="index">
             {(option) => (
-              <MenuRow
-                icon={option().icon}
-                label={option().label ?? option().value}
-                detail={option().detail}
-                checked={(menu() === "context" ? context() : mode()) === option().value}
+              <GlideSurface
+                role="menuitemradio"
+                accessibilityLabel={option().label ?? option().value}
+                accessibilityState={{ checked: (menu() === "context" ? context() : mode()) === option().value }}
+                focusable
                 onPress={() => pick(option().value)}
-                style={{ height: 38 }}
-              />
+                glideColor={ui().c.hover}
+                style={{
+                  display: "flex",
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 9,
+                  height: 38,
+                  paddingHorizontal: 8,
+                  borderRadius: ui().r.sm,
+                  cursor: "pointer",
+                }}
+              >
+                <Glyph name={option().icon ?? (menu() === "context" ? "folder" : "message")} size={14} tone="muted" />
+                <Col gap={0} style={{ flex: 1 }}>
+                  <TT size={12.5}>{option().label ?? option().value}</TT>
+                  <If when={option().detail !== undefined}>
+                    <TT size={10.5} tone="muted" numberOfLines={1}>{option().detail ?? ""}</TT>
+                  </If>
+                </Col>
+                <If when={(menu() === "context" ? context() : mode()) === option().value}>
+                  <Glyph name="check" size={12} tone="accentFg" />
+                </If>
+              </GlideSurface>
             )}
           </Each>
         </Panel>
@@ -1015,27 +1093,27 @@ export function Composer(props: ComposerProps = {}) {
               <ActionIcon icon="mic" label="Dictate" size={32} onPress={startListening} />
               <View
                 role="button"
-                accessibilityLabel="Send"
-                focusable={canSend()}
-                onPress={canSend() ? send : undefined}
+                accessibilityLabel={busy() ? "Stop" : "Send"}
+                focusable={busy() || canSend()}
+                onPress={busy() ? stop : canSend() ? send : undefined}
                 style={{
                   width: 32,
                   height: 32,
                   borderRadius: 999,
                   alignItems: "center",
                   justifyContent: "center",
-                  backgroundColor: canSend() ? ui().c.accent : ui().c.disFill,
+                  backgroundColor: busy() || canSend() ? ui().c.accent : ui().c.disFill,
                   flexShrink: 0,
-                  cursor: canSend() ? "pointer" : "not-allowed",
+                  cursor: busy() || canSend() ? "pointer" : "not-allowed",
                   transitionProperty: "background-color, opacity",
                   transitionDuration: ui().motion.fast,
                   transitionTimingFunction: ui().motion.ease,
                 }}
-                hoverStyle={canSend() ? { backgroundColor: ui().c.accent2 } : undefined}
+                hoverStyle={busy() || canSend() ? { backgroundColor: ui().c.accent2 } : undefined}
                 activeStyle={{ opacity: 0.82 }}
                 focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
               >
-                <Glyph name="arrow-up" size={15} color={canSend() ? ui().c.onAccent : ui().c.dis} />
+                <Glyph name={busy() ? "stop" : "arrow-up"} size={15} color={busy() || canSend() ? ui().c.onAccent : ui().c.dis} />
               </View>
             </Row>
           }
@@ -1120,13 +1198,15 @@ function Waveform(props: { playing: boolean; color: string }) {
 export function AnswerActionBar(props: AnswerActionBarProps = {}) {
   const versions = props.versions ?? BAR_VERSIONS;
   const at = signal(0);
-  const rating = signal<"up" | "down" | null>(null);
+  const ratings = signal<Record<number, "up" | "down">>({});
+  const rating = () => ratings()[at()] ?? null;
   const reason = signal("");
   const copied = signal(false);
   const reading = signal<"idle" | "playing" | "paused">("idle");
   const elapsed = signal(0);
   const spin = signal(0);
-  const current = () => versions[at()] ?? versions[0];
+  let copyTimer: number | undefined;
+  const current = () => versions[at()] ?? versions[0] ?? { text: "No answer versions yet.", meta: "" };
   const words = () => current().text.split(" ").filter(Boolean).length;
   const total = () => Math.max(1, Math.round(words() * 0.28));
 
@@ -1141,12 +1221,14 @@ export function AnswerActionBar(props: AnswerActionBarProps = {}) {
       elapsed.set(0);
     }
   });
+  effect(() => () => clearTimeout(copyTimer));
 
   const goVersion = (next: number) => {
     const last = versions.length - 1;
     at.set(Math.max(0, Math.min(last, next)));
     reading.set("idle");
     elapsed.set(0);
+    reason.set("");
   };
   const regenerate = () => {
     spin.update((n) => n + 1);
@@ -1157,11 +1239,17 @@ export function AnswerActionBar(props: AnswerActionBarProps = {}) {
   const copy = () => {
     Clipboard.writeText(current().text);
     copied.set(true);
-    setTimeout(() => copied.set(false), 1500);
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => copied.set(false), 1500);
   };
   const rate = (r: "up" | "down") => {
     const next = rating() === r ? null : r;
-    rating.set(next);
+    ratings.update((map) => {
+      const copyOf = { ...map };
+      if (next) copyOf[at()] = next;
+      else delete copyOf[at()];
+      return copyOf;
+    });
     if (next !== "down") reason.set("");
   };
   const toggleRead = () => {
@@ -1241,9 +1329,9 @@ export function AnswerActionBar(props: AnswerActionBarProps = {}) {
           <View style={{ width: 1, height: 16, backgroundColor: hair(), marginHorizontal: 4 }} />
           <View
             role="button"
-            focusable
             accessibilityLabel={reading() === "playing" ? "Pause reading" : "Read aloud"}
-            onPress={toggleRead}
+            focusable={words() > 0}
+            onPress={words() > 0 ? toggleRead : undefined}
             style={{
               display: "flex",
               flexDirection: "row",
@@ -1252,7 +1340,8 @@ export function AnswerActionBar(props: AnswerActionBarProps = {}) {
               paddingHorizontal: 7,
               borderRadius: pillButton(),
               backgroundColor: reading() !== "idle" ? ui().c.accentBg : "transparent",
-              cursor: "pointer",
+              cursor: words() > 0 ? "pointer" : "not-allowed",
+              opacity: words() > 0 ? 1 : 0.5,
               transitionProperty: "background-color",
               transitionDuration: ui().motion.fast,
               transitionTimingFunction: ui().motion.ease,
@@ -1273,7 +1362,9 @@ export function AnswerActionBar(props: AnswerActionBarProps = {}) {
             </If>
           </View>
         </Row>
-        <TT size={12} tone="muted">{current().meta}</TT>
+        <If when={(current().meta ?? "") !== ""}>
+          <TT size={12} tone="muted">{current().meta ?? ""}</TT>
+        </If>
       </Row>
 
       <If when={rating() === "down"}>
@@ -1288,7 +1379,7 @@ export function AnswerActionBar(props: AnswerActionBarProps = {}) {
                     <View
                       role="button"
                       focusable
-                      accessibilityState={{ selected: on() }}
+                      accessibilityState={{ pressed: on() }}
                       onPress={() => reason.set(on() ? "" : r())}
                       style={{
                         height: 24,
@@ -1348,6 +1439,7 @@ export function ResponseVersions(props: ResponseVersionsProps = {}) {
   const regens = signal(0);
   const status = signal("");
   let timers: number[] = [];
+  let copyTimer: number | undefined;
   const later = (ms: number, fn: () => void) => {
     timers.push(setTimeout(fn, ms));
   };
@@ -1479,6 +1571,30 @@ function Meter(props: { value: number; selected: boolean }) {
   );
 }
 
+/** The picker's panel, settled out of the trigger's flow so opening it never
+ * moves the row it belongs to. */
+function PickerShell(props: { children: JSX.Element }) {
+  const motion = createMotion({
+    initial: { opacity: 0, scale: 0.96 },
+    enter: {
+      keyframes: { opacity: [0, 1], scale: [0.96, 1] },
+      duration: ui().motion.base,
+      easing: Easing.bezier(0.34, 1.3, 0.64, 1),
+    },
+  });
+  return (
+    <View
+      style={{
+        position: "absolute", bottom: 42, right: 0, width: 360, maxWidth: "100%", zIndex: 40,
+        transformOrigin: "bottom right",
+        ...motion.style,
+      }}
+    >
+      {props.children}
+    </View>
+  );
+}
+
 export interface ModelPickerProps {
   models?: ModelOption[];
   defaultModel?: string;
@@ -1498,8 +1614,9 @@ export function ModelPicker(props: ModelPickerProps = {}) {
 
   return (
     <Col gap={10} style={{ width: "100%", maxWidth: 420, alignSelf: "center" }}>
+      <View style={{ position: "relative" }}>
       <If when={open()}>
-        <Reveal>
+        <PickerShell>
           <Panel pad={6} elevation="pop" radius={ui().r.card} style={{ width: "100%" }}>
             <Row gap={10} style={{ paddingHorizontal: 10, paddingTop: 6, paddingBottom: 2 }}>
               <View style={{ width: 20 }} />
@@ -1599,7 +1716,7 @@ export function ModelPicker(props: ModelPickerProps = {}) {
               </Each>
             </Row>
           </Panel>
-        </Reveal>
+        </PickerShell>
       </If>
 
       <Row align="center">
@@ -1651,8 +1768,9 @@ export function ModelPicker(props: ModelPickerProps = {}) {
               transitionTimingFunction: ui().motion.ease,
             }}
           />
-        </View>
-      </Row>
+         </View>
+       </Row>
+      </View>
 
       <Row gap={6} style={{ paddingHorizontal: 2 }}>
         <Glyph name="check-circle" size={12} color={ui().c.okMark} />
@@ -1665,7 +1783,11 @@ export function ModelPicker(props: ModelPickerProps = {}) {
 }
 
 export function ModelPickerDemo() {
-  return <ModelPicker />;
+  return (
+    <View style={{ width: "100%", height: 470, justifyContent: "flex-end", alignItems: "center" }}>
+      <ModelPicker />
+    </View>
+  );
 }
 
 /* ================================================================ Attachment tray */

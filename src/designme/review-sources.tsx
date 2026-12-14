@@ -1,10 +1,11 @@
-import { Clipboard, View, effect, signal, reduceMotion, untracked } from "nsh";
+import { Clipboard, View, effect, signal, reduceMotion, untracked, type JSX, type StyleProp, type ViewStyle } from "nsh";
 import {
   Avatar,
   Checkbox,
   Chip,
   Col,
   Field,
+  Fold,
   Icon,
   IconButton,
   LiveDot,
@@ -18,6 +19,7 @@ import {
   Spinner,
   T,
   Tag,
+  staggerDelay,
   type IconName,
   type Tone,
 } from "../primitives";
@@ -47,6 +49,41 @@ function MarkTile(props: { icon: IconName; tone?: Tone; size?: number }) {
       }}
     >
       <Icon name={props.icon} size={Math.round(size * 0.48)} tone={props.tone ?? "fg2"} />
+    </View>
+  );
+}
+
+/** A Fold that also gives back its layout height once it has closed. */
+function FoldArea(props: { open: boolean; children: JSX.Element; style?: StyleProp<ViewStyle>; duration?: number }) {
+  const height = signal(0);
+  const present = signal(props.open);
+  effect(() => {
+    if (props.open) {
+      present.set(true);
+      return;
+    }
+    const id = setTimeout(() => present.set(false), props.duration ?? ui().motion.base);
+    return () => clearTimeout(id);
+  });
+  const held = () => props.open || present();
+  return (
+    <View
+      accessibilityElementsHidden={!props.open}
+      style={[
+        {
+          overflow: "hidden",
+          height: held() ? height() || "auto" : 0,
+          pointerEvents: props.open ? "auto" : "none",
+        },
+        props.style,
+      ]}
+    >
+      <View
+        onLayout={(e) => height.set(e.bounds.size.height)}
+        style={held() ? undefined : { position: "absolute", left: 0, right: 0, top: 0 }}
+      >
+        <Fold open={props.open} duration={props.duration}>{props.children}</Fold>
+      </View>
     </View>
   );
 }
@@ -124,6 +161,12 @@ export function PlanReview(props: { title?: string }) {
     }
     let i = 0;
     let alive = true;
+    const finish = (id: string) => {
+      update(id, { state: "done", detail: STEP_DONE[id] ?? "Done" });
+      i += 1;
+      const again = setTimeout(runNext, 240);
+      stepTimers.push(again);
+    };
     const runNext = () => {
       if (!alive || stopped()) return;
       const current = untracked(included);
@@ -137,11 +180,26 @@ export function PlanReview(props: { title?: string }) {
       update(step.id, { state: "run", detail: undefined });
       const timer = setTimeout(() => {
         if (!alive || stopped()) return;
-        update(step.id, { state: "done", detail: STEP_DONE[step.id] ?? "Done" });
-        i += 1;
-        const again = setTimeout(runNext, 240);
-        stepTimers.push(again);
-      }, 950);
+        if (step.id !== "s1") {
+          finish(step.id);
+          return;
+        }
+        let left = 3;
+        const retry = () => {
+          if (!alive || stopped()) return;
+          if (left > 0) {
+            update(step.id, { state: "retry", detail: `Rate limited by the browser tool. Retrying in ${left}s` });
+            left -= 1;
+            stepTimers.push(setTimeout(retry, 700));
+            return;
+          }
+          update(step.id, { state: "run", detail: "Retrying" });
+          stepTimers.push(setTimeout(() => {
+            if (alive && !stopped()) finish(step.id);
+          }, 600));
+        };
+        retry();
+      }, 700);
       stepTimers.push(timer);
     };
     runNext();
@@ -153,6 +211,7 @@ export function PlanReview(props: { title?: string }) {
   });
 
   const approve = () => {
+    if (phase() !== "review") return;
     stopped.set(false);
     steps.update((list) => list.map((s) => (s.skipped ? s : { ...s, state: undefined, detail: undefined })));
     elapsed.set(0);
@@ -162,6 +221,7 @@ export function PlanReview(props: { title?: string }) {
   };
 
   const stop = () => {
+    if (phase() !== "running" || stopped()) return;
     stopped.set(true);
     phase.set("done");
     note.set("Stopped, progress kept");
@@ -170,7 +230,7 @@ export function PlanReview(props: { title?: string }) {
 
   const appendReply = (id: string) => {
     const text = reply().trim();
-    if (!text) return;
+    if (!text || text.length > 240) return;
     steps.update((list) =>
       list.map((s) => (s.id === id ? { ...s, comments: [...s.comments, { who: "Y", text }] } : s)),
     );
@@ -186,12 +246,12 @@ export function PlanReview(props: { title?: string }) {
         <Col gap={0} style={{ flex: 1, minWidth: 0 }}>
           <T size={13.5} weight={500}>{title}</T>
           {phase() === "running" ? (
-            <Shimmer style={{ fontSize: 12.5 }}>{`Working through ${included().length} steps`}</Shimmer>
+            <Shimmer style={{ fontSize: 12.5 }}>Working through {included().length} steps</Shimmer>
           ) : (
-            <T size={12.5} tone="muted">{`About ${Math.max(1, Math.round(included().length * 0.8))} min`}</T>
+            <T size={12.5} tone="muted">About {Math.max(1, Math.round(included().length * 0.8))} min</T>
           )}
         </Col>
-        {meta() ? <T size={12} tone="muted" style={{ fontVariant: ["tabular-nums"] }}>{meta()}</T> : null}
+        {meta() ? <T size={12} tone="muted" style={{ fontVariant: ["tabular-nums"] }}>{meta()}{" "}</T> : null}
       </Row>
 
       <Col gap={0} style={{ marginTop: 10, marginHorizontal: -8 }}>
@@ -236,7 +296,7 @@ export function PlanReview(props: { title?: string }) {
                       <Icon name="check" size={11} tone="ok" />
                     ) : (
                       <T size={10.5} tone="muted" style={{ lineHeight: 20, fontVariant: ["tabular-nums"] }}>
-                        {s.skipped ? "–" : String(n())}
+                        {" "}{s.skipped ? "–" : String(n())}
                       </T>
                     )}
                   </View>
@@ -283,13 +343,13 @@ export function PlanReview(props: { title?: string }) {
                             color: s.state === "run" ? ui().c.accentFg : ui().c.fg,
                           }}
                         >
-                          {s.text}
+                          {s.text}{" "}
                         </T>
                         {s.edited ? <T size={10.5} tone="muted">edited</T> : null}
                       </Row>
                     )}
                     {s.detail ? (
-                      <T size={11.5} tone={s.state === "retry" ? "warn" : "muted"} style={{ marginTop: 1 }}>{s.detail}</T>
+                      <T size={11.5} tone={s.state === "retry" ? "warn" : "muted"} style={{ marginTop: 1 }}>{s.detail}{" "}</T>
                     ) : null}
                   </Col>
                   <Row gap={2} style={{ flexShrink: 0 }}>
@@ -308,8 +368,7 @@ export function PlanReview(props: { title?: string }) {
                   </Row>
                 </Row>
 
-                {s.open ? (
-                  <Reveal>
+                <FoldArea open={!!s.open}>
                     <View
                       style={{
                         marginLeft: 29,
@@ -342,8 +401,7 @@ export function PlanReview(props: { title?: string }) {
                         </Row>
                       </Col>
                     </View>
-                  </Reveal>
-                ) : null}
+                </FoldArea>
               </View>
             );
           }}
@@ -356,6 +414,7 @@ export function PlanReview(props: { title?: string }) {
           focusable
           gap={9}
           onPress={() => {
+            if (phase() !== "review") return;
             const id = "s" + steps().length;
             steps.update((list) => [...list, { id, text: "New step", comments: [], editing: true }]);
             draft.set("New step");
@@ -371,7 +430,7 @@ export function PlanReview(props: { title?: string }) {
       <View style={{ marginTop: 10, paddingTop: 12, borderTopWidth: 1, borderColor: ui().c.line }}>
         <Row gap={6}>
           <T size={11.5} tone="muted" style={{ flex: 1 }} numberOfLines={1}>
-            {note() || (phase() === "done" ? "Plan finished" : "")}
+            {note()}{" "}
           </T>
           {phase() === "review" ? (
             <>
@@ -408,7 +467,7 @@ const DURATIONS = [
 
 /** The agent asks before it acts: choose scopes and a duration, then allow or decline. */
 export function PermissionGate() {
-  const picked = signal<string[]>(["files"]);
+  const picked = signal<string[]>([]);
   const status = signal<PermissionStatus>("asking");
   const duration = signal("Session");
   const menu = signal(false);
@@ -421,14 +480,21 @@ export function PermissionGate() {
   });
 
   const toggle = (key: string) => {
+    if (status() !== "asking" || !SCOPES.some((scope) => scope.key === key)) return;
     picked.update((list) => (list.includes(key) ? list.filter((k) => k !== key) : [...SCOPES.map((s) => s.key).filter((k) => k === key || list.includes(k))]));
   };
 
   const allow = () => {
-    if (!picked().length) return;
+    if (status() !== "asking" || !picked().length) return;
     remaining.set(30);
     menu.set(false);
     status.set("allowed");
+  };
+
+  const deny = () => {
+    if (status() !== "asking") return;
+    menu.set(false);
+    status.set("denied");
   };
 
   return (
@@ -468,7 +534,7 @@ export function PermissionGate() {
                     }}
                     hoverStyle={{ backgroundColor: ui().c.row }}
                   >
-                    <Checkbox checked={on} onChange={() => toggle(s.key)} style={{ width: 18, height: 18 }} />
+                    <Checkbox checked={on} onChange={() => toggle(s.key)} style={{ width: 18, height: 18, pointerEvents: "none" }} />
                     <Col gap={0} style={{ flex: 1, minWidth: 0 }}>
                       <T size={13.5}>{s.label}</T>
                       <T size={11.5} tone="muted" numberOfLines={1}>{s.detail}</T>
@@ -486,18 +552,18 @@ export function PermissionGate() {
                 role="button"
                 focusable
                 gap={5}
-                onPress={() => menu.set(!menu())}
+                onPress={() => { if (status() === "asking") menu.set(!menu()); }}
                 accessibilityState={{ expanded: menu() }}
                 style={{ height: 28, paddingHorizontal: 9, borderRadius: ui().r.pill, cursor: "pointer" }}
                 hoverStyle={{ backgroundColor: ui().c.row }}
               >
-                <T size={12.5} tone="fg2">{duration()}</T>
+                <T size={12.5} tone="fg2">For {duration().toLowerCase()}</T>
                 <Icon name="chevron-down" size={11} tone="muted" />
               </Row>
               <View style={{ flex: 1 }} />
-              <Pill size="sm" variant="ghost" onPress={() => status.set("denied")}>Not now</Pill>
+              <Pill size="sm" variant="ghost" onPress={deny}>Not now</Pill>
               <Pill size="sm" variant="primary" disabled={!picked().length} onPress={allow}>
-                {picked().length ? `Allow ${picked().length} scope${picked().length === 1 ? "" : "s"}` : "Pick a scope"}
+                {picked().length ? <>Allow {picked().length} {picked().length === 1 ? "scope" : "scopes"}</> : "Pick a scope"}
               </Pill>
             </Row>
           </View>
@@ -508,18 +574,19 @@ export function PermissionGate() {
             <Row gap={10}>
               <MarkTile icon="check" tone="ok" size={28} />
               <Col gap={0} style={{ flex: 1, minWidth: 0 }}>
-                <T size={13.5} weight={500}>{`Allowed ${picked().length} scope${picked().length === 1 ? "" : "s"} for ${duration().toLowerCase()}`}</T>
+                <T size={13.5} weight={500}>Allowed {picked().length} {picked().length === 1 ? "scope" : "scopes"} for {duration().toLowerCase()}</T>
                 <T size={11.5} tone="muted" style={{ fontVariant: ["tabular-nums"] }}>
-                  {remaining() > 0 ? `Expires in 0:${String(remaining()).padStart(2, "0")}` : "Permission expired"}
+                  {" "}{remaining() > 0 ? `Expires in 0:${String(remaining()).padStart(2, "0")}` : "Permission expired"}
                 </T>
               </Col>
               <Pill
                 size="sm"
                 variant="line"
                 onPress={() => {
+                  if (status() !== "allowed") return;
                   status.set("asking");
                   remaining.set(30);
-                  picked.set(["files"]);
+                  picked.set([]);
                 }}
               >
                 Revoke
@@ -537,24 +604,29 @@ export function PermissionGate() {
                 <T size={13.5} weight={500}>The agent will skip these changes</T>
                 <T size={11.5} tone="muted">Nothing was allowed.</T>
               </Col>
-              <Pill size="sm" variant="line" onPress={() => { status.set("asking"); picked.set(["files"]); }}>Undo</Pill>
+              <Pill size="sm" variant="line" onPress={() => { if (status() === "denied") { status.set("asking"); picked.set([]); } }}>Undo</Pill>
             </Row>
           </View>
         </Col>
       )}
 
-      {menu() && status() === "asking" ? (
+      <Fold
+        open={menu() && status() === "asking"}
+        style={{
+          position: "absolute",
+          left: 16,
+          bottom: 58,
+          width: 236,
+          zIndex: 30,
+          pointerEvents: menu() && status() === "asking" ? "auto" : "none",
+        }}
+      >
         <View
           style={{
-            position: "absolute",
-            left: 16,
-            bottom: 58,
-            width: 236,
             padding: 5,
             borderRadius: ui().r.card,
             backgroundColor: ui().c.raised,
             boxShadow: ui().shadow.pop,
-            zIndex: 30,
           }}
         >
           <T size={10.5} tone="muted" caps style={{ paddingHorizontal: 8, paddingTop: 5, paddingBottom: 4, letterSpacing: 0.6 }}>How long</T>
@@ -567,7 +639,7 @@ export function PermissionGate() {
                   role="menuitemradio"
                   focusable
                   accessibilityState={{ checked: on }}
-                  onPress={() => { duration.set(d.value); menu.set(false); }}
+                  onPress={() => { if (status() === "asking") { duration.set(d.value); menu.set(false); } }}
                   gap={8}
                   style={{ minHeight: 34, paddingHorizontal: 8, borderRadius: ui().r.sm, cursor: "pointer" }}
                   hoverStyle={{ backgroundColor: ui().c.row }}
@@ -582,7 +654,7 @@ export function PermissionGate() {
             }}
           </Each>
         </View>
-      ) : null}
+      </Fold>
     </Panel>
   );
 }
@@ -630,15 +702,20 @@ export function DecisionPrompt() {
     return () => clearTimeout(id);
   });
 
+  const current = () => Math.min(Math.max(at(), 0), QUESTIONS.length - 1);
   const next = (skipped = false) => {
     if (done()) return;
-    answers.update((list) => [...list, skipped ? null : sel()]);
-    if (at() >= QUESTIONS.length - 1) {
+    const index = current();
+    if (answers().length !== index) return;
+    const choice = skipped ? null : Math.min(Math.max(sel(), 0), QUESTIONS[index].options.length - 1);
+    answers.update((list) => [...list.slice(0, index), choice]);
+    if (index >= QUESTIONS.length - 1) {
       done.set(true);
-    } else {
-      at.update((n) => n + 1);
-      sel.set(QUESTIONS[at()].options.findIndex((o) => o.recommended) < 0 ? 0 : QUESTIONS[at()].options.findIndex((o) => o.recommended));
+      return;
     }
+    at.set(index + 1);
+    const recommended = QUESTIONS[index + 1].options.findIndex((o) => o.recommended);
+    sel.set(recommended < 0 ? 0 : recommended);
   };
 
   const reset = () => {
@@ -649,7 +726,7 @@ export function DecisionPrompt() {
     started.set(false);
   };
 
-  const q = QUESTIONS[Math.min(at(), QUESTIONS.length - 1)];
+  const q = () => QUESTIONS[current()];
 
   return (
     <Panel
@@ -659,16 +736,16 @@ export function DecisionPrompt() {
       onKeyDown={(e) => {
         if (done()) return;
         const n = Number(e.key);
-        if (n >= 1 && n <= q.options.length) { sel.set(n - 1); return; }
+        if (n >= 1 && n <= q().options.length) { sel.set(n - 1); return; }
         if (e.key === "Enter") { next(); return; }
-        if (e.key === "ArrowDown") sel.update((i) => (i + 1) % q.options.length);
-        if (e.key === "ArrowUp") sel.update((i) => (i + q.options.length - 1) % q.options.length);
+        if (e.key === "ArrowDown") sel.update((i) => (i + 1) % q().options.length);
+        if (e.key === "ArrowUp") sel.update((i) => (i + q().options.length - 1) % q().options.length);
       }}
       focusable
     >
       {done() ? null : (
         <Row gap={8}>
-          <T size={11.5} tone="muted">{`Question ${at() + 1} of ${QUESTIONS.length}`}</T>
+          <T size={11.5} tone="muted">Question {at() + 1} of {QUESTIONS.length}</T>
           <View style={{ flex: 1 }} />
           <Row gap={3}>
             <Each of={QUESTIONS} key={(x, i) => i}>
@@ -706,10 +783,13 @@ export function DecisionPrompt() {
           })}
         </Col>
       ) : (
-        <Col gap={12} style={{ marginTop: 10 }}>
-          <T size={14} weight={500} style={{ lineHeight: 20 }}>{q.question}</T>
-          <Col gap={6}>
-            <Each of={q.options} key={(o) => o.label}>
+        <Each of={[at()]} key={(i) => i}>
+          {() => (
+            <Reveal delay={0}>
+              <Col gap={12} style={{ marginTop: 10 }}>
+                <T size={14} weight={500} style={{ lineHeight: 20 }} accessibilityLabel="Question text">{q().question}</T>
+                <Col gap={6}>
+                  <Each of={q().options} key={(o) => o.label}>
               {(option, i) => {
                 const o = option();
                 const on = sel() === i();
@@ -753,22 +833,25 @@ export function DecisionPrompt() {
                   </Row>
                 );
               }}
-            </Each>
-          </Col>
-        </Col>
+                  </Each>
+                </Col>
+              </Col>
+            </Reveal>
+          )}
+        </Each>
       )}
 
       <Row gap={6} style={{ marginTop: 12 }}>
         {done() ? (
           <Row gap={7} style={{ flex: 1 }}>
             {started() ? <Icon name="check" size={13} tone="ok" /> : <Spinner size={11} />}
-            {started() ? <T size={12.5} tone="fg2">Agent started</T> : <Shimmer style={{ fontSize: 12.5 }}>Starting</Shimmer>}
+            {started() ? <T size={12.5} tone="fg2" accessibilityLabel="Agent started">Agent started</T> : <Shimmer style={{ fontSize: 12.5 }}>Starting</Shimmer>}
           </Row>
         ) : (
           <>
             <T size={11} tone="muted" style={{ flex: 1 }}>Number keys pick · Enter continues</T>
-            <Pill size="sm" variant="ghost" onPress={() => next(true)}>Skip</Pill>
-            <Pill size="sm" variant="primary" trailing="arrow-right" onPress={() => next()}>Continue</Pill>
+            <Pill size="sm" variant="ghost" accessibilityLabel="Skip question" onPress={() => next(true)}>Skip</Pill>
+            <Pill size="sm" variant="primary" accessibilityLabel="Continue" trailing="arrow-right" onPress={() => next()}>Continue</Pill>
           </>
         )}
         {done() ? <Pill size="sm" variant="ghost" onPress={reset}>Edit answers</Pill> : null}
@@ -802,6 +885,12 @@ export function ActionCards() {
   };
   const active = signal<string | null>(null);
   const finished = signal<string | null>(null);
+
+  const run = (id: string) => {
+    if (active()) return;
+    finished.set(null);
+    active.set(id);
+  };
 
   effect(() => {
     const id = active();
@@ -840,7 +929,7 @@ export function ActionCards() {
                 role="button"
                 focusable
                 accessibilityLabel={`Action: ${c.action}`}
-                onPress={() => { finished.set(null); active.set(c.id); }}
+                onPress={() => run(c.id)}
                 style={{
                   flex: 1,
                   minWidth: 0,
@@ -887,9 +976,13 @@ export function ActionCards() {
                     }}
                   >
                     {busy ? <Spinner size={10} /> : done ? <Icon name="check" size={11} tone="ok" /> : null}
-                    <T size={11.5} weight={500} tone={done ? "ok" : "fg2"} numberOfLines={1}>
-                      {busy ? "Working…" : done ? c.done : c.action}
-                    </T>
+                    {busy ? (
+                      <T size={11.5} weight={500} tone="fg2" numberOfLines={1}>Working…</T>
+                    ) : done ? (
+                      <T size={11.5} weight={500} tone="ok" numberOfLines={1}>{c.done}</T>
+                    ) : (
+                      <T size={11.5} weight={500} tone="fg2" numberOfLines={1}>{c.action}</T>
+                    )}
                   </View>
                 </Col>
               </Panel>
@@ -897,9 +990,13 @@ export function ActionCards() {
           }}
         </Each>
       </Row>
-      <T size={11} tone="muted" style={{ textAlign: "center" }}>
-        {active() ? "Running the action…" : finished() ? "Done. The card settles back in a moment." : "Press a card to run its action."}
-      </T>
+      {active() ? (
+        <T size={11} tone="muted" style={{ textAlign: "center" }}>Running the action…</T>
+      ) : finished() ? (
+        <T size={11} tone="muted" style={{ textAlign: "center" }}>Done. The card settles back in a moment.</T>
+      ) : (
+        <T size={11} tone="muted" style={{ textAlign: "center" }}>Press a card to run its action.</T>
+      )}
     </Col>
   );
 }
@@ -933,12 +1030,15 @@ export function InlineTextDiff() {
 
   const left = () => CHANGES.filter((c) => !decisions()[c.id]).length;
   const accepted = () => CHANGES.filter((c) => decisions()[c.id] === "accepted").length;
-  const status = () =>
-    left() === CHANGES.length
-      ? `${left()} changes to review`
-      : left()
-        ? `${left()} of ${CHANGES.length} left`
-        : `${accepted()} accepted, ${CHANGES.length - accepted()} rejected`;
+  const decide = (id: string, value: "accepted" | "rejected") => {
+    if (decisions()[id]) return;
+    decisions.update((list) => ({ ...list, [id]: value }));
+  };
+
+  const decideAll = (value: "accepted" | "rejected") => {
+    if (left() === 0) return;
+    decisions.set(Object.fromEntries(CHANGES.map((c) => [c.id, value])));
+  };
 
   const code = (part: DiffPart, kind: "from" | "to", active: boolean) => (
     <T
@@ -977,8 +1077,8 @@ export function InlineTextDiff() {
       </Row>
       {active && kind === "to" ? (
         <Row gap={1} style={{ flexShrink: 0, marginTop: 1 }}>
-          <IconButton icon="check" size={20} label="Accept change" onPress={() => decisions.update((d) => ({ ...d, [change.id]: "accepted" }))} />
-          <IconButton icon="x" size={20} label="Reject change" onPress={() => decisions.update((d) => ({ ...d, [change.id]: "rejected" }))} />
+          <IconButton icon="check" size={20} label="Accept change" onPress={() => decide(change.id, "accepted")} />
+          <IconButton icon="x" size={20} label="Reject change" onPress={() => decide(change.id, "rejected")} />
         </Row>
       ) : null}
     </Row>
@@ -991,19 +1091,25 @@ export function InlineTextDiff() {
           <MarkTile icon="file" tone="fg2" size={30} />
           <Col gap={0} style={{ flex: 1, minWidth: 0 }}>
             <T size={13.5} weight={500}>checkout.tsx</T>
-            <T size={11.5} tone="muted">{status()}</T>
+            {left() === CHANGES.length ? (
+              <T size={11.5} tone="muted">{left()} changes to review</T>
+            ) : left() ? (
+              <T size={11.5} tone="muted">{left()} of {CHANGES.length} left</T>
+            ) : (
+              <T size={11.5} tone="muted">{accepted()} accepted, {CHANGES.length - accepted()} rejected</T>
+            )}
           </Col>
           {left() > 0 ? (
             <Row gap={6}>
-              <Pill size="sm" variant="ghost" onPress={() => decisions.set(Object.fromEntries(CHANGES.map((c) => [c.id, "rejected" as const])))}>
+              <Pill size="sm" variant="ghost" onPress={() => decideAll("rejected")}>
                 Reject all
               </Pill>
-              <Pill size="sm" variant="primary" onPress={() => decisions.set(Object.fromEntries(CHANGES.map((c) => [c.id, "accepted" as const])))}>
+              <Pill size="sm" variant="primary" onPress={() => decideAll("accepted")}>
                 Accept all
               </Pill>
             </Row>
           ) : (
-            <Pill size="sm" variant="line" onPress={() => decisions.set({})}>Reset</Pill>
+            <Pill size="sm" variant="line" onPress={() => { if (left() === 0) decisions.set({}); }}>Reset</Pill>
           )}
         </Row>
       </View>
@@ -1031,12 +1137,7 @@ export function InlineTextDiff() {
         <T size={11} tone="muted" mono>+2 −2</T>
       </Row>
 
-      {collapsed() ? (
-        <View style={{ paddingHorizontal: 14, paddingVertical: 12 }}>
-          <T size={11.5} tone="muted">2 changes hidden · checkout.tsx</T>
-        </View>
-      ) : (
-        <Reveal>
+      <FoldArea open={!collapsed()}>
           <View style={{ paddingVertical: 6 }}>
             <Row style={{ minHeight: 20, paddingHorizontal: 8 }}>
               <T size={10} mono tone="faint" style={{ width: 22, lineHeight: 20, textAlign: "right" }}>40</T>
@@ -1077,15 +1178,16 @@ export function InlineTextDiff() {
               <T size={11.5} mono tone="muted" style={{ paddingLeft: 16, lineHeight: 20 }}>{"}"}</T>
             </Row>
           </View>
-        </Reveal>
-      )}
+      </FoldArea>
 
       <View style={{ paddingHorizontal: 14, paddingVertical: 9, borderTopWidth: 1, borderColor: ui().c.line }}>
         <Row gap={6}>
           {left() === 0 ? <Icon name="check-circle" size={12} tone="ok" /> : <LiveDot color={ui().c.warnMark} />}
-          <T size={11.5} tone={left() === 0 ? "ok" : "muted"}>
-            {left() === 0 ? "All changes decided. Saved to Pricing v4." : "Pick a change to accept or reject it."}
-          </T>
+          {left() === 0 ? (
+            <T size={11.5} tone="ok">All changes decided. Saved to Pricing v4.</T>
+          ) : (
+            <T size={11.5} tone="muted">Pick a change to accept or reject it.</T>
+          )}
         </Row>
       </View>
     </Panel>
@@ -1176,22 +1278,32 @@ export function TerminalStream(props: { cwd?: string }) {
   });
 
   const copy = () => {
+    if (copied()) return;
     Clipboard.writeText(TERM_LINES.map((l) => l.text).join("\n"));
     copied.set(true);
   };
 
+  const stopRun = () => {
+    if (!running() || stopped()) return;
+    running.set(false);
+    stopped.set(true);
+  };
+
   const restart = () => {
+    if (running()) return;
     shown.set(2);
     elapsed.set(0);
     stopped.set(false);
+    copied.set(false);
     running.set(true);
   };
 
   const state = () => (running() ? "running" : stopped() ? "stopped" : "passed");
-  const visible = () => {
-    const list = TERM_LINES.slice(0, shown());
-    return list.slice(Math.max(0, list.length - 7));
-  };
+  const commandsRun = () => TERM_LINES.slice(0, shown()).filter((line) => line.tone === "cmd").length;
+  const visible = () =>
+    TERM_LINES.slice(0, shown())
+      .map((line, index) => ({ line, index }))
+      .slice(-7);
 
   const lineColor = (tone: TermLine["tone"]) =>
     tone === "cmd" ? TERM.fg : tone === "ok" ? TERM.green : tone === "warn" ? TERM.yellow : tone === "dim" ? TERM.faint : TERM.dim;
@@ -1221,32 +1333,52 @@ export function TerminalStream(props: { cwd?: string }) {
         <T size={11.5} mono color={TERM.dim} numberOfLines={1} style={{ flexShrink: 1 }}>{props.cwd ?? "~/acme/web"}</T>
         <Row gap={5} style={{ flexShrink: 0 }}>
           {running() ? <Spinner size={9} color={TERM.green} /> : stopped() ? <View style={{ width: 7, height: 7, borderRadius: 999, backgroundColor: TERM.red }} /> : <Icon name="check" size={11} color={TERM.green} />}
-          <T size={11} mono color={running() ? TERM.green : stopped() ? TERM.red : TERM.green}>
-            {running() ? `Running · ${clock(elapsed())}` : stopped() ? "Stopped" : "Passed · 6.1s"}
-          </T>
+          {running() ? (
+            <T size={11} mono color={TERM.green}>Running · {clock(elapsed())}</T>
+          ) : stopped() ? (
+            <T size={11} mono color={TERM.red}>Stopped</T>
+          ) : (
+            <T size={11} mono color={TERM.green}>Passed · 6.1s</T>
+          )}
         </Row>
         <View style={{ flex: 1 }} />
         {running() ? (
-          <TermControl icon="stop" label="Stop" onPress={() => { running.set(false); stopped.set(true); }} />
+          <TermControl icon="stop" label="Stop" onPress={stopRun} />
         ) : (
           <TermControl icon="refresh" label="Run" onPress={restart} />
         )}
-        <TermControl icon={copied() ? "check" : "copy"} label={copied() ? "Copied" : "Copy"} onPress={copy} />
+        {copied() ? (
+          <TermControl icon="check" label="Copied" onPress={copy} />
+        ) : (
+          <TermControl icon="copy" label="Copy" onPress={copy} />
+        )}
       </Row>
 
       <View style={{ paddingVertical: 8, paddingHorizontal: 14, minHeight: 168 }}>
-        <Each of={visible()} key={(l, i) => i}>
-          {(line) => {
-            const l = line();
-            if (l.tone === "cmd") {
-              return (
-                <Row gap={7} style={{ minHeight: 19 }}>
-                  <T size={11.5} mono weight={500} color={TERM.green} style={{ lineHeight: 19 }}>$</T>
-                  <T size={11.5} mono weight={500} color={TERM.fg} style={{ lineHeight: 19 }}>{l.text.slice(2)}</T>
-                </Row>
-              );
-            }
-            return <T size={11.5} mono color={lineColor(l.tone)} style={{ lineHeight: 19 }}>{l.text}</T>;
+        <Each of={visible()} key={(entry) => entry.index}>
+          {(entry, i) => {
+            const item = entry();
+            const l = item.line;
+            const active = running() && item.index === shown() - 1;
+            const mono = { fontFamily: ui().mono, fontSize: 11.5, lineHeight: 19 };
+            return (
+              <Reveal delay={staggerDelay(i())}>
+                {l.tone === "cmd" ? (
+                  <Row gap={7} style={{ minHeight: 19 }}>
+                    <T size={11.5} mono weight={500} color={TERM.green} style={{ lineHeight: 19 }}>$</T>
+                    {active ? (
+                      <Shimmer style={[mono, { fontWeight: 500 }]}>{l.text.slice(2)}</Shimmer>
+                    ) : (
+                      <T size={11.5} mono weight={500} color={TERM.fg} style={{ lineHeight: 19 }}>{l.text.slice(2)}</T>
+                    )}
+                  </Row>
+                ) : active ? (
+                  <Shimmer style={mono}>{l.text}</Shimmer>
+                ) : (
+                  <T size={11.5} mono color={lineColor(l.tone)} style={{ lineHeight: 19 }}>{l.text}</T>
+                )}
+              </Reveal>
+            );
           }}
         </Each>
         <Row gap={6} style={{ minHeight: 19, alignItems: "center" }}>
@@ -1277,11 +1409,19 @@ export function TerminalStream(props: { cwd?: string }) {
         }}
       >
         <Icon name={state() === "passed" ? "check-circle" : stopped() ? "alert" : "activity"} size={12} color={state() === "passed" ? TERM.green : stopped() ? TERM.red : TERM.dim} />
-        <T size={11} mono color={TERM.dim}>
-          {state() === "running" ? `Streaming ${shown()} of ${TERM_LINES.length} lines` : stopped() ? "Stopped after 1 command" : "Ran 2 commands in 6.1s"}
-        </T>
+        {state() === "running" ? (
+          <T size={11} mono color={TERM.dim} accessibilityLiveRegion="polite">Streaming {shown()} of {TERM_LINES.length} lines</T>
+        ) : stopped() ? (
+          <T size={11} mono color={TERM.dim} accessibilityLiveRegion="polite">Stopped after {commandsRun()} {commandsRun() === 1 ? "command" : "commands"}</T>
+        ) : (
+          <T size={11} mono color={TERM.dim} accessibilityLiveRegion="polite">Ran 2 commands in 6.1s</T>
+        )}
         <View style={{ flex: 1 }} />
-        <T size={10.5} mono color={TERM.faint}>{copied() ? "copied to clipboard" : "utf-8"}</T>
+        {copied() ? (
+          <T size={10.5} mono color={TERM.faint}>copied to clipboard</T>
+        ) : (
+          <T size={10.5} mono color={TERM.faint}>utf-8</T>
+        )}
       </Row>
     </View>
   );
@@ -1345,6 +1485,17 @@ export function CitationHoverCard() {
 
   const open = signal(0);
   const opened = signal(false);
+  let hideTimer: ReturnType<typeof setTimeout> | undefined;
+  const cancelHide = () => {
+    if (hideTimer) clearTimeout(hideTimer);
+    hideTimer = undefined;
+  };
+  const scheduleHide = () => {
+    cancelHide();
+    hideTimer = setTimeout(() => open.set(-1), 160);
+  };
+
+  effect(() => () => cancelHide());
 
   effect(() => {
     if (!opened()) return;
@@ -1359,9 +1510,12 @@ export function CitationHoverCard() {
         role="button"
         focusable
         accessibilityLabel={`Source ${n}: ${sources()[i].title}`}
-        onPress={() => open.set(open() === i ? -1 : i)}
-        onMouseEnter={() => open.set(i)}
-        onFocus={() => open.set(i)}
+        onPress={() => { cancelHide(); open.set(open() === i ? -1 : i); }}
+        onMouseEnter={() => { cancelHide(); open.set(i); }}
+        onMouseLeave={scheduleHide}
+        onFocus={() => { cancelHide(); open.set(i); }}
+        onBlur={scheduleHide}
+        onKeyDown={(e) => { if (e.key === "Escape") open.set(-1); }}
         style={{
           minWidth: 18,
           height: 18,
@@ -1387,7 +1541,7 @@ export function CitationHoverCard() {
   const source = () => sources()[Math.max(0, open())];
 
   return (
-    <View style={{ width: "100%", maxWidth: 410 }}>
+    <View style={{ width: "100%", maxWidth: 410, position: "relative", minHeight: 280 }}>
       <Col gap={2}>
         <Row gap={0} wrap>
           {segment("Teams that show the annual price first see higher paid conversion")}
@@ -1403,7 +1557,12 @@ export function CitationHoverCard() {
         </Row>
       </Col>
 
-      <View style={{ marginTop: 12 }}>
+      <View
+        onMouseEnter={cancelHide}
+        onMouseLeave={scheduleHide}
+        onKeyDown={(e) => { if (e.key === "Escape") open.set(-1); }}
+        style={{ position: "absolute", left: 0, right: 0, top: 74, zIndex: 30 }}
+      >
         {open() >= 0 ? (
           <Each of={[open()]} key={(i) => i}>
             {() => (
@@ -1449,11 +1608,15 @@ export function CitationHoverCard() {
                         role="button"
                         focusable
                         gap={4}
-                        onPress={() => opened.set(true)}
+                        onPress={() => { if (!opened()) opened.set(true); }}
                         style={{ cursor: "pointer" }}
                       >
-                        <T size={11.5} weight={500} tone="accentFg">{opened() ? "Opened" : "Open source"}</T>
-                        <Icon name={opened() ? "check" : "external"} size={11} tone="accentFg" />
+                        {opened() ? (
+                          <T size={11.5} weight={500} tone="accentFg">Opened</T>
+                        ) : (
+                          <T size={11.5} weight={500} tone="accentFg">Open source</T>
+                        )}
+                        {opened() ? <Icon name="check" size={11} tone="accentFg" /> : <Icon name="external" size={11} tone="accentFg" />}
                       </Row>
                     </Row>
                   </Panel>
@@ -1511,7 +1674,13 @@ export function SourceStack() {
   const fanned = () => hovered() || opened();
   const items = () => STACK.filter((s) => filter() === "all" || s.kind === filter());
 
+  const select = (i: number) => {
+    if (!Number.isInteger(i) || i < 0 || i >= STACK.length) return;
+    selected.set(i);
+  };
+
   const pick = (i: number) => {
+    if (!Number.isInteger(i) || i < 0 || i >= STACK.length) return;
     interacted.set(true);
     if (selected() === i) opened.set(!opened());
     else {
@@ -1617,12 +1786,15 @@ export function SourceStack() {
           <Icon name="chevron-down" size={10} tone="muted" />
         </Row>
         <View style={{ flex: 1 }} />
-        <T size={10.5} tone="muted">{fanned() ? "Click a card for its list" : "Hover to fan"}</T>
+        {fanned() ? (
+          <T size={10.5} tone="muted">Click a card for its list</T>
+        ) : (
+          <T size={10.5} tone="muted">Hover to fan</T>
+        )}
       </Row>
 
-      {opened() ? (
-        <Reveal style={{ marginTop: 9 }}>
-          <Panel pad={10} elevation="card" tone="wash">
+      <FoldArea open={opened()}>
+          <Panel pad={10} elevation="card" tone="wash" style={{ marginTop: 9 }}>
             <Col gap={8}>
               <Row gap={6} wrap>
                 <T size={10.5} tone="muted" caps style={{ letterSpacing: 0.6 }}>Sources</T>
@@ -1647,7 +1819,7 @@ export function SourceStack() {
                       role="button"
                       focusable
                       gap={8}
-                      onPress={() => selected.set(i)}
+                      onPress={() => select(i)}
                       style={{
                         height: 30,
                         marginHorizontal: -5,
@@ -1683,7 +1855,7 @@ export function SourceStack() {
                         icon="external"
                         size={22}
                         label={`Open ${s.title}`}
-                        onPress={() => selected.set(i)}
+                        onPress={() => select(i)}
                       />
                     </Row>
                   );
@@ -1691,8 +1863,7 @@ export function SourceStack() {
               </Each>
             </Col>
           </Panel>
-        </Reveal>
-      ) : null}
+      </FoldArea>
     </View>
   );
 }

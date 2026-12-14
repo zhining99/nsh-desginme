@@ -1,4 +1,5 @@
-import { View, effect, reduceMotion, signal, type JSX, type ViewStyle } from "nsh";
+import { View, effect, keymap, reduceMotion, signal, type InputRef, type JSX, type ViewRef, type ViewStyle } from "nsh";
+import { Input } from "nsh/base";
 import {
   Avatar,
   Badge,
@@ -8,6 +9,8 @@ import {
   Divider,
   Dot,
   Field,
+  Fold,
+  GlideSurface,
   Icon,
   IconButton,
   Kbd,
@@ -20,6 +23,7 @@ import {
   Shimmer,
   Slider,
   Spinner,
+  staggerDelay,
   Switch,
   T,
   Tag,
@@ -29,6 +33,95 @@ import { ui } from "../theme";
 
 const hair = () => `inset 0 0 0 1px ${ui().c.line}`;
 const fieldEdge = () => `inset 0 0 0 1px ${ui().c.fieldLine}`;
+
+/** A short confirmation that springs in with a scale, a blur and the style's spring. */
+function SwapFeedback(props: { label: string }) {
+  const on = signal(reduceMotion());
+  effect(() => {
+    if (on()) return;
+    const id = requestAnimationFrame(() => on.set(true));
+    return () => cancelAnimationFrame(id);
+  });
+  return (
+    <Row
+      gap={4}
+      style={{
+        opacity: on() ? 1 : 0,
+        scale: on() ? 1 : 0.9,
+        filter: on() ? "blur(0px)" : "blur(2px)",
+        transitionProperty: "opacity, transform, filter",
+        transitionDuration: ui().motion.base,
+        transitionTimingFunction: ui().motion.easeSpring,
+      }}
+    >
+      <Icon name="check" size={11} color={ui().c.okMark} />
+      <T size={11.5} tone="muted">{props.label}</T>
+    </Row>
+  );
+}
+
+/** Fold with the layout height folded too, so a closed area leaves no gap. */
+function HeightFold(props: { open: boolean; children: JSX.Element; style?: ViewStyle }) {
+  const height = signal(0);
+  const present = signal(props.open);
+  effect(() => {
+    if (props.open) {
+      present.set(true);
+      return;
+    }
+    const id = setTimeout(() => present.set(false), ui().motion.base);
+    return () => clearTimeout(id);
+  });
+  const held = () => props.open || present();
+  return (
+    <View
+      style={[
+        {
+          overflow: "hidden",
+          height: held() ? (height() || "auto") : 0,
+          transitionProperty: "all",
+          transitionDuration: ui().motion.base,
+          transitionTimingFunction: props.open ? ui().motion.easeSpring : ui().motion.easeIO,
+        },
+        props.style,
+      ]}
+    >
+      <View
+        onLayout={(event) => height.set(event.bounds.size.height)}
+        style={props.open ? undefined : { position: "absolute", left: 0, right: 0, top: 0 }}
+      >
+        <Fold open={props.open} duration={ui().motion.base}>{props.children}</Fold>
+      </View>
+    </View>
+  );
+}
+
+/** A menu row whose hover highlight glides with the pointer. */
+function GlideRow(props: { icon?: IconName; label: string; shortcut?: string; checked?: boolean; danger?: boolean; onPress?: () => void }) {
+  return (
+    <GlideSurface
+      role="menuitem"
+      focusable={!!props.onPress}
+      onPress={props.onPress}
+      style={{
+        display: "flex",
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 9,
+        height: 30,
+        paddingHorizontal: 8,
+        borderRadius: ui().r.sm,
+        cursor: props.onPress ? "pointer" : undefined,
+      }}
+      focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
+    >
+      {props.icon ? <Icon name={props.icon} size={14} tone={props.danger ? "bad" : "muted"} /> : null}
+      <T size={12.5} tone={props.danger ? "bad" : "fg"} style={{ flex: 1 }}>{props.label}</T>
+      {props.shortcut ? <Kbd>{props.shortcut}</Kbd> : null}
+      {props.checked ? <Icon name="check" size={12} tone="accentFg" /> : null}
+    </GlideSurface>
+  );
+}
 
 /* ================================================================ Tooltip */
 
@@ -124,6 +217,18 @@ const TOOLBAR: ToolbarRow[] = [
 export function TooltipDemo() {
   const tip = signal<string | null>("ask");
   const placement = signal<TipPlacement>("top");
+  let hoverTimer: number | undefined;
+  let lastClosed = -Infinity;
+  effect(() => () => clearTimeout(hoverTimer));
+  const show = (key: string) => {
+    clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(() => tip.set(key), performance.now() - lastClosed < 150 ? 0 : 380);
+  };
+  const hide = () => {
+    clearTimeout(hoverTimer);
+    if (tip()) lastClosed = performance.now();
+    tip.set(null);
+  };
   return (
     <Col gap={16} style={{ width: "100%", maxWidth: 440 }}>
       <View style={{ paddingVertical: 36, alignItems: "center", justifyContent: "center" }}>
@@ -147,15 +252,18 @@ export function TooltipDemo() {
                 return (
                   <View
                     style={{ display: "flex" }}
-                    onMouseEnter={() => tip.set(item.key)}
-                    onMouseLeave={() => tip.set(null)}
+                    onMouseEnter={() => show(item.key)}
+                    onMouseLeave={hide}
                   >
                     <Tooltip label={item.tip} kbd={item.kbd} placement={placement()} open={tip() === item.key}>
                       <View
                         role="button"
                         accessibilityLabel={item.label}
                         focusable
-                        onPress={() => tip.set(tip() === item.key ? null : item.key)}
+                        onPress={() => { clearTimeout(hoverTimer); tip.set(item.key); }}
+                        onFocus={() => { clearTimeout(hoverTimer); tip.set(item.key); }}
+                        onBlur={hide}
+                        onKeyDown={(event) => { if (event.key === "Escape") { hide(); } }}
                         style={{
                           width: 32, height: 32, borderRadius: ui().r.pill,
                           alignItems: "center", justifyContent: "center",
@@ -223,7 +331,8 @@ type SearchRow =
   | { kind: "group"; key: string; label: string }
   | { kind: "item"; key: string; item: SearchItem; word: string }
   | { kind: "recent"; key: string; label: string }
-  | { kind: "empty"; key: string };
+  | { kind: "empty"; key: string }
+  | { kind: "answer"; key: string; label: string };
 
 function MatchLabel(props: { label: string; word: string; read?: boolean }) {
   const at = props.word ? props.label.toLowerCase().indexOf(props.word.toLowerCase()) : -1;
@@ -243,6 +352,31 @@ export function SearchInput(props: SearchInputProps = {}) {
   const recent = props.recent ?? RECENT;
   const shortcut = props.shortcut ?? "⌘K";
   const query = signal("");
+  const answer = signal("");
+  const open = signal(true);
+  const active = signal(-1);
+  let searchKeys: (() => void) | undefined;
+  effect(() => () => searchKeys?.());
+  const bindKeys = () => {
+    searchKeys?.();
+    searchKeys = keymap.bind({
+      down: () => { open.set(true); move(1); },
+      up: () => { open.set(true); move(-1); },
+      enter: () => enter(),
+      escape: () => {
+        if (open()) open.set(false);
+        else { query.set(""); answer.set(""); active.set(-1); }
+      },
+    }, { when: "always" });
+  };
+  const unbindKeys = () => {
+    searchKeys?.();
+    searchKeys = undefined;
+  };
+  const ask = () => {
+    if (!query().trim()) return;
+    answer.set("The checkout total applies the discount after tax. The CTA lift does not change it.");
+  };
 
   const search = () => query().trim();
   const wordsOf = (text: string) => text.toLowerCase().split(/[^a-z0-9.]+/).filter((word) => word.length > 2);
@@ -264,7 +398,7 @@ export function SearchInput(props: SearchInputProps = {}) {
         ...recent.map((label): SearchRow => ({ kind: "recent", key: "r:" + label, label })),
       ];
     }
-    const out: SearchRow[] = [];
+    const out: SearchRow[] = answer() ? [{ kind: "answer", key: "answer", label: answer() }] : [];
     const list = found();
     for (const source of SOURCE_ORDER) {
       const group = list.filter((item) => item.source === source);
@@ -272,8 +406,43 @@ export function SearchInput(props: SearchInputProps = {}) {
       out.push({ kind: "group", key: "g:" + source, label: source });
       for (const item of group) out.push({ kind: "item", key: "i:" + item.label, item, word: word() });
     }
-    if (!out.length) out.push({ kind: "empty", key: "empty" });
+    if (!list.length) out.push({ kind: "empty", key: "empty" });
     return out;
+  };
+  const selectable = () => rows()
+    .map((row, index) => ({ row, index }))
+    .filter((entry) => entry.row.kind === "item" || entry.row.kind === "recent");
+  const move = (direction: number) => {
+    const list = selectable();
+    if (!list.length) return;
+    const at = list.findIndex((entry) => entry.index === active());
+    const next = at < 0
+      ? (direction > 0 ? 0 : list.length - 1)
+      : (at + direction + list.length) % list.length;
+    active.set(list[next].index);
+  };
+  const choose = (row: SearchRow) => {
+    if (row.kind === "recent") {
+      query.set(row.label);
+      answer.set("");
+      active.set(-1);
+      return;
+    }
+    if (row.kind === "item") {
+      query.set(row.item.label);
+      answer.set("");
+      active.set(-1);
+      open.set(false);
+    }
+  };
+  const enter = () => {
+    const list = rows();
+    const row = list[active()];
+    if (row && (row.kind === "item" || row.kind === "recent")) {
+      choose(row);
+      return;
+    }
+    ask();
   };
   const rowStyle = (): ViewStyle => ({
     height: 34,
@@ -284,91 +453,128 @@ export function SearchInput(props: SearchInputProps = {}) {
     transitionDuration: reduceMotion() ? 0 : ui().motion.fast,
     transitionTimingFunction: ui().motion.ease,
   });
+  const renderRow = (value: SearchRow, index: number) => {
+    if (value.kind === "answer") {
+      return (
+        <Row gap={8} style={{ paddingHorizontal: 8, paddingVertical: 9, borderBottomWidth: 1, borderColor: ui().c.line }}>
+          <Icon name="spark" size={12} tone="accentFg" style={{ marginTop: 2 }} />
+          <T size={12.5} tone="fg2" style={{ flex: 1, lineHeight: 17 }}>{value.label}</T>
+        </Row>
+      );
+    }
+    if (value.kind === "group") {
+      return (
+        <Row style={{ paddingHorizontal: 8, paddingTop: 4, paddingBottom: 2, height: 24 }}>
+          <T size={11.5} tone="muted">{value.label}</T>
+        </Row>
+      );
+    }
+    if (value.kind === "empty") {
+      return (
+        <Row gap={8} style={{ paddingHorizontal: 8, paddingVertical: 10 }}>
+          <Icon name="spark" size={13} tone="accentFg" />
+          <T size={12.5} tone="fg2" style={{ flex: 1 }}>No matches. Press Enter to ask the agent.</T>
+        </Row>
+      );
+    }
+    if (value.kind === "recent") {
+      return (
+        <Row
+          role="button"
+          focusable={false}
+          gap={8}
+          onPress={() => choose(value)}
+          style={[rowStyle(), active() === index ? { backgroundColor: ui().c.row } : undefined]}
+          hoverStyle={{ backgroundColor: ui().c.row }}
+        >
+          <Icon name="history" size={13} tone="muted" />
+          <T size={13} tone="fg2" style={{ flex: 1 }}>{value.label}</T>
+          <Kbd>↵</Kbd>
+        </Row>
+      );
+    }
+    return (
+      <Row
+        role="button"
+        focusable={false}
+        gap={8}
+        onPress={() => choose(value)}
+        style={[rowStyle(), active() === index ? { backgroundColor: ui().c.row } : undefined]}
+        hoverStyle={{ backgroundColor: ui().c.row }}
+      >
+        <Icon name={value.item.icon} size={13} tone="muted" />
+        <MatchLabel label={value.item.label} word={value.word} />
+        <T size={12} tone="muted">{value.item.source}</T>
+      </Row>
+    );
+  };
 
   return (
-    <Col gap={6} style={{ width: "100%", maxWidth: 420 }}>
-      <Field
-        value={query()}
-        onChange={(value) => query.set(value)}
-        placeholder={props.placeholder ?? "Search frames, files and docs"}
-        icon="search"
-        accessibilityLabel="Search"
-        trailing={
-          <If
-            when={query().length > 0}
-            else={<Kbd>{shortcut}</Kbd>}
-          >
-            <IconButton icon="x" size={22} label="Clear search" onPress={() => query.set("")} />
-          </If>
-        }
-      />
+    <View style={{ width: "100%", maxWidth: 420, position: "relative", minHeight: 260 }}>
       <View
         style={{
-          backgroundColor: ui().c.raised,
+          height: 40,
+          display: "flex",
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+          paddingHorizontal: 12,
+          backgroundColor: ui().c.surface,
           borderRadius: ui().r.field,
-          boxShadow: ui().shadow.pop,
-          padding: 6,
+          boxShadow: `inset 0 0 0 1px ${ui().c.fieldLine}`,
         }}
+        focusWithinStyle={{ boxShadow: `inset 0 0 0 1px ${ui().c.fieldLineStrong}` }}
       >
-        <Each of={rows()} key={(row) => row.key}>
-          {(row) => {
-            const value = row();
-            if (value.kind === "group") {
-              return (
-                <Row style={{ paddingHorizontal: 8, paddingTop: 4, paddingBottom: 2, height: 24 }}>
-                  <T size={11.5} tone="muted">{value.label}</T>
-                </Row>
-              );
-            }
-            if (value.kind === "empty") {
-              return (
-                <Row gap={8} style={{ paddingHorizontal: 8, paddingVertical: 10 }}>
-                  <Icon name="spark" size={13} tone="accentFg" />
-                  <T size={12.5} tone="fg2" style={{ flex: 1 }}>No matches. Press Enter to ask the agent.</T>
-                </Row>
-              );
-            }
-            if (value.kind === "recent") {
-              return (
-                <Row
-                  role="button"
-                  focusable
-                  gap={8}
-                  onPress={() => query.set(value.label)}
-                  style={rowStyle()}
-                  hoverStyle={{ backgroundColor: ui().c.row }}
-                >
-                  <Icon name="history" size={13} tone="muted" />
-                  <T size={13} tone="fg2" style={{ flex: 1 }}>{value.label}</T>
-                  <Kbd>↵</Kbd>
-                </Row>
-              );
-            }
-            return (
-              <Row
-                role="button"
-                focusable
-                gap={8}
-                onPress={() => query.set(value.item.label)}
-                style={rowStyle()}
-                hoverStyle={{ backgroundColor: ui().c.row }}
-              >
-                <Icon name={value.item.icon} size={13} tone="muted" />
-                <MatchLabel label={value.item.label} word={value.word} />
-                <T size={12} tone="muted">{value.item.source}</T>
-              </Row>
-            );
-          }}
-        </Each>
+        <Icon name="search" size={15} tone="muted" />
+        <Input
+          value={query()}
+          onChange={(event) => { query.set(event.value); answer.set(""); active.set(-1); }}
+          onFocus={() => { open.set(true); bindKeys(); }}
+          onBlur={() => { open.set(false); unbindKeys(); }}
+          submitBehavior="submit"
+          placeholder={props.placeholder ?? "Search frames, files and docs"}
+          accessibilityLabel="Search"
+          style={{ flex: 1, fontFamily: ui().sans, fontSize: 13.5, color: ui().c.fg, padding: 0, backgroundColor: "transparent", outlineWidth: 0 }}
+        />
+        <If
+          when={query().length > 0}
+          else={<Kbd>{shortcut}</Kbd>}
+        >
+          <IconButton icon="x" size={22} label="Clear search" focusable={false} onPress={() => { query.set(""); answer.set(""); active.set(-1); }} />
+        </If>
       </View>
-      <Row gap={6} style={{ paddingTop: 2 }}>
-        <Kbd>↑↓</Kbd>
-        <T size={11.5} tone="muted" style={{ flex: 1 }}>
-          {search() ? `${found().length} ${found().length === 1 ? "result" : "results"} · Enter to open` : "Recent searches · type to filter"}
-        </T>
-        <T size={11} tone="muted" mono>{shortcut}</T>
-      </Row>
-    </Col>
+
+      <If when={open()}>
+        <View
+          style={{
+            position: "absolute",
+            top: 46,
+            left: 0,
+            right: 0,
+            zIndex: 40,
+            backgroundColor: ui().c.raised,
+            borderRadius: ui().r.field,
+            boxShadow: ui().shadow.pop,
+            padding: 6,
+          }}
+        >
+          <Each of={rows()} key={(row) => row.key}>
+            {(row, index) => (
+              <Reveal delay={staggerDelay(index())} style={{ width: "100%" }}>
+                {renderRow(row(), index())}
+              </Reveal>
+            )}
+          </Each>
+          <Row gap={6} style={{ paddingHorizontal: 8, paddingTop: 6, paddingBottom: 2 }}>
+            <Kbd>↑↓</Kbd>
+            <T size={11} tone="muted" style={{ flex: 1 }}>
+              {search() ? `${found().length} ${found().length === 1 ? "result" : "results"} · Enter to open` : "Recent · Enter to fill"}
+            </T>
+            <T size={11} tone="muted" mono>{shortcut}</T>
+          </Row>
+        </View>
+      </If>
+    </View>
   );
 }
 
@@ -904,7 +1110,7 @@ function ThreadComment(props: { entry: ThreadEntry; onReact: () => void; branch?
   const entry = props.entry;
   const count = entry.agrees + (entry.mine ? 1 : 0);
   return (
-    <Row gap={12} align="flex-start" style={{ position: "relative" }}>
+    <View style={{ position: "relative" }}>
       {props.branch ? (
         <View
           style={{
@@ -921,27 +1127,40 @@ function ThreadComment(props: { entry: ThreadEntry; onReact: () => void; branch?
           }}
         />
       ) : null}
-      {entry.agent ? <AgentMark /> : <Avatar initials={entry.initials ?? ""} size={24} color={entry.color} style={{ boxShadow: `0 0 0 2px ${ui().c.surface}` }} />}
-      <Col gap={3} style={{ flex: 1, minWidth: 0 }}>
-        <Row gap={8} style={{ minHeight: 24 }}>
-          <T size={13} weight={500}>{entry.name}</T>
-          <T size={11.5} tone="muted">{entry.time}</T>
-          {entry.agent ? <T size={9.5} tone="accentFg" weight={500} caps style={{ letterSpacing: 0.6 }}>Agent</T> : null}
-        </Row>
-        <T size={13} style={{ lineHeight: 19 }}>{entry.text}</T>
-        {entry.resolution ? (
-          <Row gap={5} style={{ paddingTop: 2 }}>
-            <Icon name="check" size={11} color={ui().c.okMark} />
-            <T size={11.5} tone="fg2">{entry.resolution}</T>
+      <GlideSurface
+        style={{
+          display: "flex",
+          flexDirection: "row",
+          alignItems: "flex-start",
+          gap: 12,
+          paddingVertical: 4,
+          paddingHorizontal: 4,
+          marginHorizontal: -4,
+          borderRadius: ui().r.inner,
+        }}
+      >
+        {entry.agent ? <AgentMark /> : <Avatar initials={entry.initials ?? ""} size={24} color={entry.color} style={{ boxShadow: `0 0 0 2px ${ui().c.surface}` }} />}
+        <Col gap={3} style={{ flex: 1, minWidth: 0 }}>
+          <Row gap={8} style={{ minHeight: 24 }}>
+            <T size={13} weight={500}>{entry.name}</T>
+            <T size={11.5} tone="muted">{entry.time}</T>
+            {entry.agent ? <T size={9.5} tone="accentFg" weight={500} caps style={{ letterSpacing: 0.6 }}>Agent</T> : null}
           </Row>
-        ) : null}
-        {count > 0 ? (
-          <Row style={{ paddingTop: 4 }}>
-            <Reaction count={count} mine={entry.mine} onPress={props.onReact} />
-          </Row>
-        ) : null}
-      </Col>
-    </Row>
+          <T size={13} style={{ lineHeight: 19 }}>{entry.text}</T>
+          {entry.resolution ? (
+            <Row gap={5} style={{ paddingTop: 2 }}>
+              <Icon name="check" size={11} color={ui().c.okMark} />
+              <T size={11.5} tone="fg2">{entry.resolution}</T>
+            </Row>
+          ) : null}
+          {count > 0 ? (
+            <Row style={{ paddingTop: 4 }}>
+              <Reaction count={count} mine={entry.mine} onPress={props.onReact} />
+            </Row>
+          ) : null}
+        </Col>
+      </GlideSurface>
+    </View>
   );
 }
 
@@ -951,6 +1170,7 @@ export function Comments() {
   const draft = signal("");
   const resolved = signal(false);
   const pending = signal(false);
+  const sent = signal(0);
   let next = 0;
   const makeId = () => "r" + ++next;
 
@@ -963,13 +1183,21 @@ export function Comments() {
     if (!text || resolved()) return;
     comments.set([...comments(), { id: makeId(), name: "Maya Kim", initials: "MK", color: "l", time: "now", text, agrees: 0, mine: false }]);
     draft.set("");
+    sent.update((n) => n + 1);
     if (/@agent/i.test(text)) pending.set(true);
   };
+
+  effect(() => {
+    if (!sent()) return;
+    const id = setTimeout(() => sent.set(0), 1400);
+    return () => clearTimeout(id);
+  });
 
   effect(() => {
     if (!pending()) return;
     const id = setTimeout(() => {
       pending.set(false);
+      if (resolved()) return;
       comments.set([...comments(), {
         id: makeId(),
         name: "Design agent",
@@ -1008,7 +1236,11 @@ export function Comments() {
             icon={resolved() ? "undo" : "check"}
             size={28}
             label={resolved() ? "Reopen thread" : "Resolve thread"}
-            onPress={() => resolved.set(!resolved())}
+            onPress={() => {
+              const next = !resolved();
+              resolved.set(next);
+              if (next) pending.set(false);
+            }}
             style={{ marginRight: -4 }}
           />
         </Row>
@@ -1020,7 +1252,11 @@ export function Comments() {
             <View style={{ position: "absolute", left: 0, top: -16, bottom: 12, borderLeftWidth: 1.5, borderColor: ui().c.line }} />
             <Col gap={14}>
               <Each of={replies()} key={(entry) => entry.id}>
-                {(entry) => <ThreadComment entry={entry()} branch onReact={() => agree(entry().id)} />}
+                {(entry, index) => (
+                  <Reveal delay={staggerDelay(index())} style={{ width: "100%" }}>
+                    <ThreadComment entry={entry()} branch onReact={() => agree(entry().id)} />
+                  </Reveal>
+                )}
               </Each>
               {pending() ? (
                 <Row gap={12}>
@@ -1034,40 +1270,44 @@ export function Comments() {
             </Col>
           </View>
 
-          <If
-            when={resolved()}
-            else={
-              <Row gap={8} style={{ paddingTop: 12, borderTopWidth: 1, borderColor: ui().c.line }}>
-                <Field
-                  value={draft()}
-                  onChange={draft.set}
-                  placeholder="Reply, or @agent to ask"
-                  accessibilityLabel="Reply"
-                  onSubmit={send}
-                  style={{ flex: 1, minHeight: 38 }}
-                />
-                <View
-                  role="button"
-                  accessibilityLabel="Send reply"
-                  focusable={ready()}
-                  onPress={send}
-                  style={{
-                    width: 36, height: 36, borderRadius: 999,
-                    alignItems: "center", justifyContent: "center",
-                    backgroundColor: ready() ? ui().c.accent : ui().c.disFill,
-                    boxShadow: ready() ? undefined : hair(),
-                    cursor: ready() ? "pointer" : "not-allowed",
-                    transitionProperty: "background-color",
-                    transitionDuration: reduceMotion() ? 0 : ui().motion.fast,
-                    transitionTimingFunction: ui().motion.ease,
-                  }}
-                  hoverStyle={ready() ? { backgroundColor: ui().c.accent2 } : undefined}
-                >
-                  <Icon name="arrow-up" size={14} color={ready() ? ui().c.onAccent : ui().c.dis} />
-                </View>
-              </Row>
-            }
-          >
+          <HeightFold open={!resolved()} style={{ pointerEvents: resolved() ? "none" : "auto" }}>
+            <Row gap={8} style={{ paddingTop: 12, borderTopWidth: 1, borderColor: ui().c.line }}>
+              <Field
+                value={draft()}
+                onChange={draft.set}
+                placeholder="Reply, or @agent to ask"
+                accessibilityLabel="Reply"
+                onSubmit={send}
+                style={{ flex: 1, minHeight: 38 }}
+              />
+              <If when={sent() > 0}>
+                <Each of={[sent()]} key={(count) => count}>
+                  {() => <SwapFeedback label="Sent" />}
+                </Each>
+              </If>
+              <View
+                role="button"
+                accessibilityLabel="Send reply"
+                focusable={ready()}
+                onPress={send}
+                style={{
+                  width: 36, height: 36, borderRadius: 999,
+                  alignItems: "center", justifyContent: "center",
+                  backgroundColor: ready() ? ui().c.accent : ui().c.disFill,
+                  boxShadow: ready() ? undefined : hair(),
+                  cursor: ready() ? "pointer" : "not-allowed",
+                  transitionProperty: "background-color",
+                  transitionDuration: reduceMotion() ? 0 : ui().motion.fast,
+                  transitionTimingFunction: ui().motion.ease,
+                }}
+                hoverStyle={ready() ? { backgroundColor: ui().c.accent2 } : undefined}
+              >
+                <Icon name={sent() > 0 ? "check" : "arrow-up"} size={14} color={ready() ? ui().c.onAccent : ui().c.dis} />
+              </View>
+            </Row>
+          </HeightFold>
+
+          <HeightFold open={resolved()} style={{ pointerEvents: resolved() ? "auto" : "none" }}>
             <Row gap={8} style={{ paddingTop: 12, borderTopWidth: 1, borderColor: ui().c.line }}>
               <Icon name="check-circle" size={13} color={ui().c.okMark} />
               <T size={12} tone="fg2" style={{ flex: 1 }}>Resolved by Maya Kim</T>
@@ -1075,7 +1315,7 @@ export function Comments() {
                 <T size={12} weight={500} tone="accentFg">Reopen</T>
               </View>
             </Row>
-          </If>
+          </HeightFold>
         </Col>
       </Panel>
     </Reveal>
@@ -1211,19 +1451,20 @@ export function Notifications(props: NotificationsProps) {
         </Row>
 
         <Col gap={0} style={{ marginHorizontal: -8, paddingTop: 6 }}>
-          <Each of={shown()} key={(item) => item.id}>
-            {(item) => {
+          <Each of={shown()} key={(item) => `${filter()}:${item.id}`}>
+            {(item, index) => {
               const tint = notificationTint(item().tone);
               return (
-                <Row
-                  gap={10}
+                <Reveal delay={staggerDelay(index())} style={{ width: "100%" }}>
+                <GlideSurface
                   style={{
+                    display: "flex",
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 10,
                     padding: 8,
                     borderRadius: ui().r.inner,
-                    transitionProperty: "background-color",
-                    transitionDuration: reduceMotion() ? 0 : ui().motion.fast,
                   }}
-                  hoverStyle={{ backgroundColor: ui().c.row }}
                 >
                   <View
                     role="button"
@@ -1263,7 +1504,8 @@ export function Notifications(props: NotificationsProps) {
                       <Dot size={7} color={ui().c.accentMark} />
                     )}
                   </View>
-                </Row>
+                </GlideSurface>
+                </Reveal>
               );
             }}
           </Each>
@@ -1371,9 +1613,7 @@ export function ProfileMenu() {
 
         <If when={open() && signedIn()}>
           <Popover top={72} right={0} width={264} style={{ padding: 6 }}>
-            <If
-              when={view() === "menu"}
-              else={
+            <HeightFold open={view() === "keys"} style={{ pointerEvents: view() === "keys" ? "auto" : "none" }}>
                 <Col gap={0}>
                   <Row gap={6} style={{ padding: 8, height: 36 }}>
                     <IconButton icon="chevron-left" size={24} label="Back to the menu" onPress={() => view.set("menu")} />
@@ -1381,21 +1621,23 @@ export function ProfileMenu() {
                   </Row>
                   <Divider style={{ marginVertical: 4 }} />
                   <Each of={SHORTCUT_ROWS}>
-                    {(row) => (
-                      <Row gap={10} style={{ height: 30, paddingHorizontal: 8 }}>
-                        <Row gap={3} style={{ width: 84 }}>
-                          <Each of={row().keys}>{(key) => <Kbd>{key()}</Kbd>}</Each>
-                        </Row>
-                        <T size={12.5} tone="fg2">{row().label}</T>
-                      </Row>
+                    {(row, index) => (
+                      <Reveal delay={staggerDelay(index())} style={{ width: "100%" }}>
+                        <GlideSurface style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 10, height: 30, paddingHorizontal: 8 }}>
+                          <Row gap={3} style={{ width: 84 }}>
+                            <Each of={row().keys}>{(key) => <Kbd>{key()}</Kbd>}</Each>
+                          </Row>
+                          <T size={12.5} tone="fg2">{row().label}</T>
+                        </GlideSurface>
+                      </Reveal>
                     )}
                   </Each>
                   <T size={11} tone="muted" style={{ paddingHorizontal: 8, paddingTop: 8, paddingBottom: 4 }}>
                     Press ? anywhere in the app to see these again.
                   </T>
                 </Col>
-              }
-            >
+              </HeightFold>
+              <HeightFold open={view() === "menu"} style={{ pointerEvents: view() === "menu" ? "auto" : "none" }}>
               <Col gap={0}>
                 <Row gap={10} style={{ paddingHorizontal: 8, paddingTop: 8, paddingBottom: 6 }}>
                   <Avatar initials="MK" size={32} color="l" />
@@ -1405,25 +1647,24 @@ export function ProfileMenu() {
                   </Col>
                 </Row>
 
-                <Row
+                <GlideSurface
                   role="button"
                   focusable
-                  gap={8}
                   onPress={cycle}
-                  style={{ height: 30, paddingHorizontal: 8, borderRadius: ui().r.sm, cursor: "pointer" }}
-                  hoverStyle={{ backgroundColor: ui().c.row }}
+                  style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 8, height: 30, paddingHorizontal: 8, borderRadius: ui().r.sm, cursor: "pointer" }}
+                  focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
                 >
                   <Dot size={7} color={statuses()[status()].color} />
                   <T size={12.5} tone="fg2" style={{ flex: 1 }}>{statuses()[status()].label}</T>
                   <T size={11} tone="muted">Change</T>
-                </Row>
+                </GlideSurface>
 
                 <Divider style={{ marginVertical: 5 }} />
-                <MenuRow icon="user" label="Account settings" shortcut="⌘," onPress={() => act("Account settings")} />
-                <MenuRow icon="settings" label="Workspace settings" shortcut="⌘⇧," onPress={() => act("Workspace settings")} />
-                <MenuRow icon="command" label="Keyboard shortcuts" shortcut="?" onPress={() => view.set("keys")} />
+                <GlideRow icon="user" label="Account settings" shortcut="⌘," onPress={() => act("Account settings")} />
+                <GlideRow icon="settings" label="Workspace settings" shortcut="⌘⇧," onPress={() => act("Workspace settings")} />
+                <GlideRow icon="command" label="Keyboard shortcuts" shortcut="?" onPress={() => view.set("keys")} />
                 <Divider style={{ marginVertical: 5 }} />
-                <MenuRow
+                <GlideRow
                   icon="arrow-right"
                   label="Sign out"
                   onPress={() => {
@@ -1433,7 +1674,7 @@ export function ProfileMenu() {
                   }}
                 />
               </Col>
-            </If>
+              </HeightFold>
           </Popover>
         </If>
       </Col>
@@ -1454,6 +1695,7 @@ export function ContextMenu() {
   const deleted = signal(false);
   const pinned = signal(false);
   const flash = signal("");
+  const flashAt = signal(0);
   const answer = signal("");
   const answering = signal(false);
 
@@ -1515,11 +1757,16 @@ export function ContextMenu() {
   };
   const say = (word: string) => {
     flash.set(word);
+    flashAt.update((n) => n + 1);
     close();
   };
 
   return (
-    <Col gap={10} style={{ width: "100%", maxWidth: 440, position: "relative", minHeight: 300 }}>
+    <Col
+      gap={10}
+      style={{ width: "100%", maxWidth: 440, position: "relative", minHeight: 300 }}
+      onKeyDown={(event) => { if (event.key === "Escape") close(); }}
+    >
       {deleted() ? (
         <Row gap={10} style={{ padding: 14, borderRadius: ui().r.card, backgroundColor: ui().c.wash, boxShadow: hair() }}>
           <Icon name="trash" size={14} tone="muted" />
@@ -1554,12 +1801,11 @@ export function ContextMenu() {
               <T size={12} tone="muted">2m</T>
               {pinned() ? <Tag tone="ok">Pinned</Tag> : null}
               <View style={{ flex: 1 }} />
-              {flash() ? (
-                <Row gap={4}>
-                  <Icon name="check" size={11} color={ui().c.okMark} />
-                  <T size={11.5} tone="muted">{flash()}</T>
-                </Row>
-              ) : null}
+              <If when={!!flash()}>
+                <Each of={[flashAt()]} key={(count) => count}>
+                  {() => <SwapFeedback label={flash()} />}
+                </Each>
+              </If>
             </Row>
             <T size={13.5} style={{ lineHeight: 21 }}>{REPLY}</T>
             <Row gap={6}>
@@ -1570,7 +1816,7 @@ export function ContextMenu() {
         </Panel>
       )}
 
-      {answer() || answering() ? (
+      <HeightFold open={!!answer() || answering()} style={{ pointerEvents: "none" }}>
         <Col gap={4} style={{ paddingHorizontal: 4 }}>
           <Row gap={6}>
             <Icon name="sparkles" size={12} tone="accentFg" />
@@ -1579,7 +1825,7 @@ export function ContextMenu() {
           </Row>
           <T size={12.5} tone="fg2" style={{ lineHeight: 18 }}>{answer() || "Reading the reply…"}</T>
         </Col>
-      ) : null}
+      </HeightFold>
 
       <If when={open()}>
         <View

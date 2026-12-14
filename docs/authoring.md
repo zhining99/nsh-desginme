@@ -45,15 +45,36 @@ src/gallery/types.ts         ComponentEntry, Category, CATEGORIES
 
 ## Motion
 
-- Entrances: `createMotion({ enter: { keyframes: { opacity: [0, 1], translateY: [6, 0] }, duration: ui().motion.enter, easing: Easing.out(Easing.cubic) } })`
-  and bind `motion.style`; or use `Reveal` from primitives.
-- Style changes animate through `transitionProperty`, `transitionDuration` (ms) and
-  `transitionTimingFunction` (`ui().motion.ease`). Animate `opacity`, `transform`,
-  `background-color`, `width`-free properties. Use animated values for bars:
-  `createAnimatedValue`, `.timing`, `.spring`, `Animated.sequence/stagger/loop`.
-- Looping native keyframes: `animationName: "spin" | "ping" | "pulse" | "bounce"`.
+Use the shared primitives from `src/primitives.tsx` before writing motion by hand:
+
+- `Reveal` — fade, 4pt rise and 70% of the style's blur clearing on entrance. Pass
+  `delay={staggerDelay(index)}` for rows and cards (designme's 40ms lead plus its
+  `--dm-mx-step`).
+- `Shimmer` — a highlight sweeping through live text, for streamed answers,
+  status lines and terminal output.
+- `Fold` — clips a panel open from its top edge with the spring easing; use it
+  instead of a hard `If` for expandable areas.
+- `GlideSurface` — a row whose hover highlight glides under the pointer; use it
+  for menus, tool rails, lists and command palettes.
+
+The timing, blur and stagger tokens live in `ui().motion`. They follow designme's
+per-style CSS: Blueprint is fast and square, Soft is longer and blurs on
+entrance, and Studio is longer with no entrance blur. `easePop` overshoots for
+scale/tilt in Blueprint and Soft; Studio
+uses its own ease for pops. `easeSpring` follows each style's settle curve,
+and `ease` is the style's normal curve.
+
+For motion a primitive does not cover:
+
+- Style changes animate through `transitionProperty`, `transitionDuration` (ms)
+  and `transitionTimingFunction`. Animate `opacity`, `transform`, `filter`,
+  `clip-path` and colors. `left` and `width` are not valid transition properties
+  in nsh web; use an animated `translate` instead.
+- Use `createAnimatedValue` with `.timing`, `.spring`, `Animated.sequence` and
+  `Animated.loop` for progress, sweeps and shimmer.
+- Looping native keyframes: `animationName: "spin" | "ping" | "pulse" | "bounce"`,
+  with `animationDelay` for staggered dots.
 - Respect `reduceMotion()` for every loop and auto-play.
-- Match the style's pace: `ui().motion.{fast,base,slow,enter,exit}`.
 
 ## Gallery entry
 

@@ -1,5 +1,5 @@
 import { Clipboard, Scroll, View, platform, signal, windowSize } from "nsh";
-import { Input } from "nsh/base";
+import { Input, TitleBar } from "nsh/base";
 import {
   Avatar,
   Chip,
@@ -10,10 +10,12 @@ import {
   Kbd,
   Panel,
   Pill,
+  Reveal,
   Row,
   SectionLabel,
   Tag,
   T,
+  staggerDelay,
 } from "../primitives";
 import { modeSignal, setStyle, styleSignal, toggleMode, ui, type ThemeStyle } from "../theme";
 import { CATEGORIES, type CategoryId, type ComponentEntry } from "./types";
@@ -61,11 +63,12 @@ function StyleSwitcher() {
 
 function TopBar(props: { narrow: boolean; onHome: () => void }) {
   return (
-    <Row
-      gap={12}
+    <TitleBar
       style={{
+        display: "flex", flexDirection: "row", alignItems: "center", gap: 12,
         paddingHorizontal: props.narrow ? 16 : 24,
         paddingVertical: 12,
+        minHeight: 64,
         backgroundColor: ui().c.page,
         borderBottomWidth: 1,
         borderColor: ui().c.line,
@@ -91,7 +94,7 @@ function TopBar(props: { narrow: boolean; onHome: () => void }) {
       <View role="button" focusable onPress={() => Clipboard.writeText("https://github.com/bydesignme/designme-dev")} style={{ cursor: "pointer" }}>
         <Icon name="external" size={15} tone="muted" />
       </View>
-    </Row>
+    </TitleBar>
   );
 }
 
@@ -249,23 +252,25 @@ function previewScale(stageWidth: number): number {
   return Math.max(0.62, stageWidth / 420);
 }
 
-function PreviewCard(props: { entry: ComponentEntry; onOpen: () => void; width: number }) {
+function PreviewCard(props: { entry: ComponentEntry; onOpen: () => void; width: number; index?: number }) {
   const scale = previewScale(props.width - 32);
   return (
-    <Col
-      gap={10}
-      style={{
-        width: `${props.width}%`,
-        minWidth: 260,
-        flexGrow: 1,
-        borderRadius: ui().r.card,
-        backgroundColor: ui().c.surface,
-        boxShadow: ui().shadow.card,
-        borderWidth: platform.idiom === "terminal" ? 1 : 0,
-        borderColor: ui().c.line,
-        overflow: "hidden",
-      }}
+    <Reveal
+      delay={staggerDelay(props.index ?? 0)}
+      style={{ width: `${props.width}%`, minWidth: 260, flexGrow: 1 }}
     >
+      <Col
+        gap={10}
+        style={{
+          width: "100%",
+          borderRadius: ui().r.card,
+          backgroundColor: ui().c.surface,
+          boxShadow: ui().shadow.card,
+          borderWidth: platform.idiom === "terminal" ? 1 : 0,
+          borderColor: ui().c.line,
+          overflow: "hidden",
+        }}
+      >
       <View
         role="button"
         focusable
@@ -296,14 +301,15 @@ function PreviewCard(props: { entry: ComponentEntry; onOpen: () => void; width: 
           </Scroll>
         )}
       </View>
-      <Col gap={3} style={{ paddingHorizontal: 14, paddingBottom: 14 }}>
-        <Row gap={6}>
-          <T size={13} weight={500} style={{ flex: 1 }}>{props.entry.name}</T>
-          <Icon name="arrow-up-right" size={13} tone="muted" />
-        </Row>
-        <T size={11.5} tone="muted" numberOfLines={1}>{props.entry.description}</T>
+        <Col gap={3} style={{ paddingHorizontal: 14, paddingBottom: 14 }}>
+          <Row gap={6}>
+            <T size={13} weight={500} style={{ flex: 1 }}>{props.entry.name}</T>
+            <Icon name="arrow-up-right" size={13} tone="muted" />
+          </Row>
+          <T size={11.5} tone="muted" numberOfLines={1}>{props.entry.description}</T>
+        </Col>
       </Col>
-    </Col>
+    </Reveal>
   );
 }
 
@@ -320,8 +326,8 @@ function CategoryGrid(props: { category: (typeof CATEGORIES)[number]; entries: C
         <T size={11} tone="muted">{props.entries.length} components</T>
       </Row>
       <View style={{ display: "flex", flexDirection: "row", flexWrap: "wrap", gap: 14 }}>
-        {props.entries.map((entry) => (
-          <PreviewCard entry={entry} width={100 / props.columns - 1} onOpen={() => props.onSelect(entry.id)} />
+        {props.entries.map((entry, i) => (
+          <PreviewCard entry={entry} width={100 / props.columns - 1} index={i} onOpen={() => props.onSelect(entry.id)} />
         ))}
       </View>
     </Col>
@@ -441,10 +447,10 @@ function Detail(props: {
   const prev = props.entries[(index - 1 + props.entries.length) % props.entries.length];
   const next = props.entries[(index + 1) % props.entries.length];
   const category = CATEGORIES.find((item) => item.id === props.entry.category);
-  const copy = async () => {
-    await Clipboard.writeText(props.entry.code);
+  const copy = () => {
     copied.set(true);
     setTimeout(() => copied.set(false), 1600);
+    void Clipboard.writeText(props.entry.code);
   };
   return (
     <Col gap={0}>
@@ -485,7 +491,11 @@ function Detail(props: {
         }}
       >
         <Each of={[`${props.entry.id}:${variant()}:${play()}`]} key={(key) => key}>
-          {() => <DemoHost demo={demo} />}
+          {() => (
+            <Reveal style={{ width: "100%", alignItems: "center", justifyContent: "center" }}>
+              <DemoHost demo={demo} />
+            </Reveal>
+          )}
         </Each>
       </Panel>
 
@@ -499,7 +509,28 @@ function Detail(props: {
         ) : <View />}
         <View style={{ flex: 1 }} />
         <Pill size="sm" variant="line" icon="refresh" onPress={() => play.update((n) => n + 1)}>Replay</Pill>
-        <Pill size="sm" variant="line" icon={copied() ? "check" : "copy"} onPress={copy}>{copied() ? "Copied" : "Copy code"}</Pill>
+        <If
+          when={copied()}
+          else={
+            <Pill size="sm" variant="line" icon="copy" accessibilityLabel="Copy code" onPress={copy}>Copy code</Pill>
+          }
+        >
+          <Pill
+            size="sm"
+            variant="primary"
+            icon="check"
+            accessibilityLabel="Copied"
+            onPress={copy}
+            style={{
+              scale: 0.96,
+              transitionProperty: "transform",
+              transitionDuration: ui().motion.fast,
+              transitionTimingFunction: ui().motion.easeSpring,
+            }}
+          >
+            Copied
+          </Pill>
+        </If>
       </Row>
 
       {props.entry.hint ? (

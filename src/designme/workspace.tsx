@@ -6,6 +6,8 @@ import {
   Divider,
   Dot,
   Field,
+  Fold,
+  GlideSurface,
   Icon,
   IconButton,
   Kbd,
@@ -14,12 +16,14 @@ import {
   Pill,
   Popover,
   ProgressBar,
+  Reveal,
   Row,
   SectionLabel,
   Spinner,
   Switch,
   T,
   Tag,
+  staggerDelay,
   type IconName,
 } from "../primitives";
 import { inkOn, ui } from "../theme";
@@ -189,78 +193,89 @@ export function ToolRail(props: ToolRailProps) {
       <Col gap={4} style={{ position: "relative" }}>
         <Each of={tools}>
           {(tool, i) => (
-            <View
-              style={{ position: "relative", width: 32, height: 32 }}
-              onMouseEnter={() => hovered.set(i())}
-              onMouseLeave={() => hovered.set(-1)}
-            >
+            <Reveal delay={staggerDelay(i())}>
               <View
-                role="button"
-                focusable
-                accessibilityLabel={`${tool().name}, ${tool().shortcut}`}
-                accessibilityState={{ selected: active() === i() }}
-                onPress={() => pick(tool().id)}
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: ui().r.pill,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: "transparent",
-                  cursor: "pointer",
-                }}
-                hoverStyle={{ backgroundColor: active() === i() ? ui().c.accentBg : ui().c.row }}
-                activeStyle={{ opacity: 0.82 }}
-                focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
+                style={{ position: "relative", width: 32, height: 32 }}
+                onMouseEnter={() => hovered.set(i())}
+                onMouseLeave={() => hovered.set(-1)}
               >
-                <Each of={[active() === i() ? "on" : "off"]} key={(state) => state}>
-                  {(state) => (
-                    <Icon
-                      name={tool().icon}
-                      size={15}
-                      color={state() === "on" ? ui().c.accentFg : ui().c.fg2}
-                    />
-                  )}
-                </Each>
-              </View>
+                <GlideSurface
+                  role="button"
+                  focusable
+                  accessibilityLabel={`${tool().name}, ${tool().shortcut}`}
+                  accessibilityState={{ selected: active() === i() }}
+                  onPress={() => pick(tool().id)}
+                  captureKeys="all"
+                  onKeyDown={(event) => {
+                    if (event.key === "ArrowDown" || event.key === "ArrowRight") pick(tools[(i() + 1) % tools.length].id);
+                    else if (event.key === "ArrowUp" || event.key === "ArrowLeft") pick(tools[(i() - 1 + tools.length) % tools.length].id);
+                    else {
+                      const match = tools.find((entry) => entry.shortcut.toLowerCase() === event.key.toLowerCase());
+                      if (match) pick(match.id);
+                    }
+                  }}
+                  glideColor={active() === i() ? ui().c.accentBg : ui().c.row}
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: ui().r.pill,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: "transparent",
+                    cursor: "pointer",
+                  }}
+                  activeStyle={{ opacity: 0.82 }}
+                  focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
+                >
+                  <Each of={[active() === i() ? "on" : "off"]} key={(state) => state}>
+                    {(state) => (
+                      <Icon
+                        name={tool().icon}
+                        size={15}
+                        color={state() === "on" ? ui().c.accentFg : ui().c.fg2}
+                      />
+                    )}
+                  </Each>
+                </GlideSurface>
               <If when={!!tool().badge}>
                 <View style={{ position: "absolute", top: -3, right: -3 }}>
                   <Badge>{String(tool().badge)}</Badge>
                 </View>
               </If>
-              <If when={hovered() === i()}>
-                <Row
-                  gap={6}
-                  style={{
-                    position: "absolute",
-                    top: 5,
-                    left: 40,
-                    height: 22,
-                    paddingHorizontal: 8,
-                    borderRadius: ui().r.sm,
-                    backgroundColor: ui().c.tipBg,
-                    boxShadow: ui().shadow.pop,
-                    zIndex: 40,
-                    pointerEvents: "none",
-                  }}
-                >
-                  <T size={11} color={ui().c.tipFg}>{tool().name}</T>
-                  <View
+                <If when={hovered() === i()}>
+                  <Row
+                    gap={6}
                     style={{
-                      height: 14,
-                      minWidth: 14,
-                      paddingHorizontal: 3,
-                      borderRadius: 3,
-                      backgroundColor: "rgba(255,255,255,0.16)",
-                      alignItems: "center",
-                      justifyContent: "center",
+                      position: "absolute",
+                      top: 5,
+                      left: 40,
+                      height: 22,
+                      paddingHorizontal: 8,
+                      borderRadius: ui().r.sm,
+                      backgroundColor: ui().c.tipBg,
+                      boxShadow: ui().shadow.pop,
+                      zIndex: 40,
+                      pointerEvents: "none",
                     }}
                   >
-                    <T size={9.5} mono color={ui().c.tipFg}>{tool().shortcut}</T>
-                  </View>
-                </Row>
-              </If>
-            </View>
+                    <T size={11} color={ui().c.tipFg}>{tool().name}</T>
+                    <View
+                      style={{
+                        height: 14,
+                        minWidth: 14,
+                        paddingHorizontal: 3,
+                        borderRadius: 3,
+                        backgroundColor: "rgba(255,255,255,0.16)",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <T size={9.5} mono color={ui().c.tipFg}>{tool().shortcut}</T>
+                    </View>
+                  </Row>
+                </If>
+              </View>
+            </Reveal>
           )}
         </Each>
       </Col>
@@ -561,24 +576,29 @@ function RunLogRow(props: { line: RunLogLine }) {
     },
   });
   return (
-    <Row gap={8} style={[{ minHeight: 25, paddingHorizontal: 10, borderRadius: ui().r.sm }, motion.style]}>
-      <T size={10} mono tone="faint" style={{ width: 34, fontVariant: ["tabular-nums"] }}>{props.line.at}</T>
-      <View
-        style={{
-          height: 15,
-          minWidth: 30,
-          paddingHorizontal: 4,
-          borderRadius: ui().square ? 0 : 3,
-          backgroundColor: colors.bg,
-          alignItems: "center",
-          justifyContent: "center",
-          flexShrink: 0,
-        }}
-      >
-        <T size={8.5} weight={600} color={colors.fg} caps>{props.line.level}</T>
-      </View>
-      <T size={11.5} tone={props.line.level === "warn" ? "warn" : "fg2"} style={{ flex: 1 }} numberOfLines={1}>{props.line.text}</T>
-    </Row>
+    <GlideSurface
+      glideColor={ui().c.row}
+      style={[{ minHeight: 25, paddingHorizontal: 10, borderRadius: ui().r.sm }, motion.style]}
+    >
+      <Row gap={8} style={{ flex: 1 }}>
+        <T size={10} mono tone="faint" style={{ width: 34, fontVariant: ["tabular-nums"] }}>{props.line.at}</T>
+        <View
+          style={{
+            height: 15,
+            minWidth: 30,
+            paddingHorizontal: 4,
+            borderRadius: ui().square ? 0 : 3,
+            backgroundColor: colors.bg,
+            alignItems: "center",
+            justifyContent: "center",
+            flexShrink: 0,
+          }}
+        >
+          <T size={8.5} weight={600} color={colors.fg} caps>{props.line.level}</T>
+        </View>
+        <T size={11.5} tone={props.line.level === "warn" ? "warn" : "fg2"} style={{ flex: 1 }} numberOfLines={1}>{props.line.text}</T>
+      </Row>
+    </GlideSurface>
   );
 }
 
@@ -692,27 +712,29 @@ export function RunDrawer(props: RunDrawerProps) {
         }}
       >
         <Row gap={8} style={{ height: 44, paddingHorizontal: 14, flexShrink: 0 }}>
-          <View
+          <GlideSurface
             role="button"
             focusable
             accessibilityLabel={open() ? "Collapse the run" : "Expand the run"}
             onPress={() => open.set(!open())}
+            glideColor={ui().c.row}
             style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 7, cursor: "pointer", minWidth: 0, height: 30 }}
-            hoverStyle={{ opacity: 0.8 }}
             activeStyle={{ opacity: 0.65 }}
           >
-            <Each of={[open() ? "open" : "shut"]} key={(state) => state}>
-              {(state) => (
-                <Icon
-                  name="chevron-down"
-                  size={12}
-                  tone="muted"
-                  style={{ transform: [{ rotate: state() === "open" ? 0 : -90 }] }}
-                />
-              )}
-            </Each>
-            <T size={13} weight={500} numberOfLines={1}>Test run #2088</T>
-          </View>
+            <Row gap={7} style={{ flex: 1 }}>
+              <Each of={[open() ? "open" : "shut"]} key={(state) => state}>
+                {(state) => (
+                  <Icon
+                    name="chevron-down"
+                    size={12}
+                    tone="muted"
+                    style={{ transform: [{ rotate: state() === "open" ? 0 : -90 }] }}
+                  />
+                )}
+              </Each>
+              <T size={13} weight={500} numberOfLines={1}>Test run #2088</T>
+            </Row>
+          </GlideSurface>
           <If
             when={status() === "running"}
             else={
@@ -741,7 +763,7 @@ export function RunDrawer(props: RunDrawerProps) {
           <View style={{ flex: 1 }} />
           <If
             when={status() === "running"}
-            else={<Pill size="sm" variant="ghost" icon="refresh" onPress={restart}>Again</Pill>}
+            else={<Pill size="sm" variant="ghost" icon="refresh" onPress={restart}>Run again</Pill>}
           >
             <Pill size="sm" variant="ghost" icon="stop" onPress={() => status.set("stopped")}>Stop</Pill>
           </If>
@@ -750,11 +772,12 @@ export function RunDrawer(props: RunDrawerProps) {
         <Row gap={2} style={{ paddingHorizontal: 10, boxShadow: `inset 0 -1px 0 ${ui().c.line}`, flexShrink: 0 }}>
           <Each of={["log", "steps", "artifacts"] as RunTab[]}>
             {(option) => (
-              <View
+              <GlideSurface
                 role="tab"
                 focusable
                 accessibilityState={{ selected: tab() === option() }}
                 onPress={() => tab.set(option())}
+                glideColor={ui().c.row}
                 style={{
                   height: 32,
                   paddingHorizontal: 10,
@@ -765,7 +788,6 @@ export function RunDrawer(props: RunDrawerProps) {
                   transitionDuration: ui().motion.fast,
                   transitionTimingFunction: ui().motion.ease,
                 }}
-                hoverStyle={{ backgroundColor: ui().c.row }}
               >
                 <Each of={[tab() === option() ? "on" : "off"]} key={(state) => state}>
                   {(state) => (
@@ -774,7 +796,7 @@ export function RunDrawer(props: RunDrawerProps) {
                     </T>
                   )}
                 </Each>
-              </View>
+              </GlideSurface>
             )}
           </Each>
         </Row>
@@ -782,9 +804,16 @@ export function RunDrawer(props: RunDrawerProps) {
         <View style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
           <If when={tab() === "log"}>
             <Col gap={0} style={{ paddingVertical: 5 }}>
-              <Each of={visibleLog()} key={(line) => `${line.at}:${line.text}`}>
-                {(line) => <RunLogRow line={line()} />}
-              </Each>
+              <If
+                when={visibleLog().length === 0}
+                else={
+                  <Each of={visibleLog()} key={(line) => `${line.at}:${line.text}`}>
+                    {(line) => <RunLogRow line={line()} />}
+                  </Each>
+                }
+              >
+                <T size={11.5} tone="muted" style={{ paddingHorizontal: 10, paddingVertical: 12 }}>No lines in this run yet.</T>
+              </If>
             </Col>
           </If>
 
@@ -792,46 +821,50 @@ export function RunDrawer(props: RunDrawerProps) {
             <Col gap={2} style={{ padding: 8 }}>
               <Each of={RUN_STEPS}>
                 {(step, i) => (
-                  <Row
-                    gap={9}
-                    style={{
-                      height: 38,
-                      paddingHorizontal: 8,
-                      borderRadius: ui().r.sm,
-                      backgroundColor: stepState(i()) === "run" ? ui().c.accentBg : "transparent",
-                    }}
-                  >
-                    <View
+                  <Reveal delay={staggerDelay(i())}>
+                    <GlideSurface
+                      glideColor={ui().c.row}
                       style={{
-                        width: 22,
-                        height: 22,
-                        borderRadius: ui().square ? 0 : 6,
-                        backgroundColor: ui().c.chip,
-                        alignItems: "center",
-                        justifyContent: "center",
-                        flexShrink: 0,
+                        height: 38,
+                        paddingHorizontal: 8,
+                        borderRadius: ui().r.sm,
+                        backgroundColor: stepState(i()) === "run" ? ui().c.accentBg : "transparent",
                       }}
                     >
-                      <Icon name={step().icon} size={12} tone="fg2" />
-                    </View>
-                    <Col gap={0} style={{ flex: 1, minWidth: 0 }}>
-                      <T size={12.5} weight={500}>{step().title}</T>
-                      <T size={10.5} tone="muted">{step().detail}</T>
-                    </Col>
-                    <If
-                      when={stepState(i()) === "done"}
-                      else={
-                        <If when={stepState(i()) === "run"} else={<T size={10.5} tone="faint">Waiting</T>}>
-                          <Spinner size={11} />
+                      <Row gap={9} style={{ flex: 1 }}>
+                        <View
+                          style={{
+                            width: 22,
+                            height: 22,
+                            borderRadius: ui().square ? 0 : 6,
+                            backgroundColor: ui().c.chip,
+                            alignItems: "center",
+                            justifyContent: "center",
+                            flexShrink: 0,
+                          }}
+                        >
+                          <Icon name={step().icon} size={12} tone="fg2" />
+                        </View>
+                        <Col gap={0} style={{ flex: 1, minWidth: 0 }}>
+                          <T size={12.5} weight={500}>{step().title}</T>
+                          <T size={10.5} tone="muted">{step().detail}</T>
+                        </Col>
+                        <If
+                          when={stepState(i()) === "done"}
+                          else={
+                            <If when={stepState(i()) === "run"} else={<T size={10.5} tone="faint">Waiting</T>}>
+                              <Spinner size={11} />
+                            </If>
+                          }
+                        >
+                          <Row gap={5}>
+                            <Icon name="check" size={11} tone="ok" />
+                            <T size={11} mono tone="muted">{step().ms}</T>
+                          </Row>
                         </If>
-                      }
-                    >
-                      <Row gap={5}>
-                        <Icon name="check" size={11} tone="ok" />
-                        <T size={11} mono tone="muted">{step().ms}</T>
                       </Row>
-                    </If>
-                  </Row>
+                    </GlideSurface>
+                  </Reveal>
                 )}
               </Each>
             </Col>
@@ -840,25 +873,29 @@ export function RunDrawer(props: RunDrawerProps) {
           <If when={tab() === "artifacts"}>
             <Col gap={2} style={{ padding: 8 }}>
               <Each of={RUN_ARTIFACTS}>
-                {(artifact) => (
-                  <Row gap={9} style={{ height: 38, paddingHorizontal: 8, borderRadius: ui().r.sm }}>
-                    <View
-                      style={{
-                        width: 22,
-                        height: 22,
-                        borderRadius: ui().square ? 0 : 6,
-                        backgroundColor: ui().c.chip,
-                        alignItems: "center",
-                        justifyContent: "center",
-                        flexShrink: 0,
-                      }}
-                    >
-                      <Icon name="file" size={12} tone="fg2" />
-                    </View>
-                    <T size={12.5} style={{ flex: 1 }} numberOfLines={1}>{artifact().name}</T>
-                    <FileTypeChip label={artifact().kind} fg={ui().c.pb} bg={ui().c.pbBg} />
-                    <T size={10.5} mono tone="muted" style={{ width: 46, textAlign: "right" }}>{artifact().size}</T>
-                  </Row>
+                {(artifact, i) => (
+                  <Reveal delay={staggerDelay(i())}>
+                    <GlideSurface glideColor={ui().c.row} style={{ height: 38, paddingHorizontal: 8, borderRadius: ui().r.sm }}>
+                      <Row gap={9} style={{ flex: 1 }}>
+                        <View
+                          style={{
+                            width: 22,
+                            height: 22,
+                            borderRadius: ui().square ? 0 : 6,
+                            backgroundColor: ui().c.chip,
+                            alignItems: "center",
+                            justifyContent: "center",
+                            flexShrink: 0,
+                          }}
+                        >
+                          <Icon name="file" size={12} tone="fg2" />
+                        </View>
+                        <T size={12.5} style={{ flex: 1 }} numberOfLines={1}>{artifact().name}</T>
+                        <FileTypeChip label={artifact().kind} fg={ui().c.pb} bg={ui().c.pbBg} />
+                        <T size={10.5} mono tone="muted" style={{ width: 46, textAlign: "right" }}>{artifact().size}</T>
+                      </Row>
+                    </GlideSurface>
+                  </Reveal>
                 )}
               </Each>
             </Col>
@@ -954,6 +991,11 @@ function paletteTop(query: string, index: number) {
   return top;
 }
 
+function palettePanelHeight(query: string) {
+  const listHeight = paletteLayout(query).reduce((height, row) => height + (row.kind === "group" ? 28 : 36), 12);
+  return Math.min(396, 94 + listHeight);
+}
+
 export interface CommandPaletteProps {
   autoFocus?: boolean;
 }
@@ -964,10 +1006,16 @@ export function CommandPalette(props: CommandPaletteProps) {
   const status = signal("");
   const ran = signal<string | null>(null);
   const busy = signal<string | null>(null);
+  const resetNonce = signal(0);
 
   const onQuery = (value: string) => {
     query.set(value);
     hi.set(firstItemIndex(value));
+  };
+
+  const clearQuery = () => {
+    onQuery("");
+    resetNonce.update((nonce) => nonce + 1);
   };
 
   const move = (direction: number) => {
@@ -1000,26 +1048,44 @@ export function CommandPalette(props: CommandPaletteProps) {
     <Panel
       pad={0}
       elevation="pop"
-      style={{ width: "100%", maxWidth: 440, overflow: "hidden", display: "flex", flexDirection: "column", alignSelf: "center" }}
+      style={{
+        width: "100%",
+        maxWidth: 440,
+        height: palettePanelHeight(query()),
+        overflow: "hidden",
+        display: "flex",
+        flexDirection: "column",
+        alignSelf: "center",
+        transitionProperty: "all",
+        transitionDuration: ui().motion.base,
+        transitionTimingFunction: ui().motion.ease,
+      }}
     >
       <Row gap={8} style={{ paddingHorizontal: 14, height: 52, borderBottomWidth: 1, borderBottomColor: ui().c.line, flexShrink: 0 }}>
         <Icon name="search" size={15} tone="muted" />
         <View style={{ flex: 1, minWidth: 0, display: "flex" }}>
-          <Field
-            value={query()}
-            onChange={onQuery}
-            onSubmit={() => runAt(hi())}
-            placeholder="Search or ask the agent"
-            accessibilityLabel="Command"
-            inputStyle={{ fontSize: 14 }}
-            style={{ minHeight: 36, paddingHorizontal: 0, backgroundColor: "transparent", boxShadow: "none" }}
-          />
+          <Each of={[resetNonce()]} key={(nonce) => nonce}>
+            {() => (
+              <Field
+                value={query()}
+                onChange={onQuery}
+                onSubmit={() => runAt(hi())}
+                placeholder="Search or ask the agent"
+                accessibilityLabel="Command"
+                inputStyle={{ fontSize: 14 }}
+                style={{ minHeight: 36, paddingHorizontal: 0, backgroundColor: "transparent", boxShadow: "none" }}
+              />
+            )}
+          </Each>
         </View>
-        <Kbd>esc</Kbd>
+        <View role="button" focusable accessibilityLabel="Clear search" onPress={clearQuery} style={{ cursor: "pointer" }}>
+          <Kbd>esc</Kbd>
+        </View>
       </Row>
 
-      <Scroll style={{ position: "relative", maxHeight: 248, paddingVertical: 6 }}>
-        <If when={paletteLayout(query())[hi()]?.kind !== "group"}>
+      <Fold open={paletteLayout(query()).length > 0} style={{ flex: 1, minHeight: 0 }}>
+        <Scroll style={{ position: "relative", height: "100%", paddingVertical: 6 }}>
+          <If when={paletteLayout(query())[hi()]?.kind !== "group"}>
           <View
             style={{
               position: "absolute",
@@ -1039,32 +1105,30 @@ export function CommandPalette(props: CommandPaletteProps) {
         </If>
         <Each of={paletteLayout(query())} key={(row) => row.key}>
           {(row, i) => (
-            <If
-              when={row().kind === "group"}
-              else={
-                <View
-                  role="option"
-                  accessibilityState={{ selected: hi() === i() }}
-                  focusable
-                  onMouseEnter={() => hi.set(i())}
-                  onPress={() => {
-                    hi.set(i());
-                    runAt(i());
-                  }}
-                  style={{
-                    position: "relative",
-                    zIndex: 1,
-                    marginHorizontal: 6,
-                    height: 36,
-                    paddingHorizontal: 8,
-                    borderRadius: ui().square ? 0 : 10,
-                    display: "flex",
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 10,
-                    cursor: "pointer",
-                  }}
-                >
+            <Reveal delay={staggerDelay(i())}>
+              <If
+                when={row().kind === "group"}
+                else={
+                  <GlideSurface
+                    role="option"
+                    accessibilityState={{ selected: hi() === i() }}
+                    focusable
+                    onMouseEnter={() => hi.set(i())}
+                    onPress={() => {
+                      hi.set(i());
+                      runAt(i());
+                    }}
+                    glideColor={ui().c.row}
+                    style={{
+                      zIndex: 1,
+                      marginHorizontal: 6,
+                      height: 36,
+                      paddingHorizontal: 8,
+                      borderRadius: ui().square ? 0 : 10,
+                      cursor: "pointer",
+                    }}
+                  >
+                    <View style={{ flex: 1, display: "flex", flexDirection: "row", alignItems: "center", gap: 10 }}>
                   <View
                     style={{
                       width: 24,
@@ -1110,21 +1174,24 @@ export function CommandPalette(props: CommandPaletteProps) {
                       </Each>
                     </Row>
                   </If>
-                  <If when={row().kind === "ask" && hi() === i()}>
-                    <View style={{ marginLeft: "auto" }}>
-                      <Kbd>↵</Kbd>
+                    <If when={row().kind === "ask" && hi() === i()}>
+                      <View style={{ marginLeft: "auto" }}>
+                        <Kbd>↵</Kbd>
+                      </View>
+                    </If>
                     </View>
-                  </If>
+                  </GlideSurface>
+                }
+              >
+                <View style={{ height: 28, paddingHorizontal: 8, justifyContent: "center", position: "relative", zIndex: 1 }}>
+                  <T size={10.5} weight={500} tone="muted" caps>{row().label}</T>
                 </View>
-              }
-            >
-              <View style={{ height: 28, paddingHorizontal: 8, justifyContent: "center", position: "relative", zIndex: 1 }}>
-                <T size={10.5} weight={500} tone="muted" caps>{row().label}</T>
-              </View>
-            </If>
+              </If>
+            </Reveal>
           )}
         </Each>
-      </Scroll>
+        </Scroll>
+      </Fold>
 
       <Row gap={10} style={{ height: 42, paddingHorizontal: 14, borderTopWidth: 1, borderTopColor: ui().c.line, flexShrink: 0 }}>
         <Row gap={5} style={{ flex: 1, minWidth: 0 }}>
@@ -1176,6 +1243,8 @@ export function TeamMemory() {
   const notes = signal<MemoryNote[]>(MEMORY_NOTES);
   const draft = signal("");
   const resetNonce = signal(0);
+  const editing = signal<number | null>(null);
+  const editDraft = signal("");
   let nextId = MEMORY_NOTES.length + 1;
 
   const add = () => {
@@ -1193,6 +1262,20 @@ export function TeamMemory() {
 
   const forget = (id: number) => {
     notes.update((list) => list.filter((note) => note.id !== id));
+    if (editing() === id) editing.set(null);
+  };
+
+  const startEdit = (note: MemoryNote) => {
+    editing.set(note.id);
+    editDraft.set(note.text);
+  };
+
+  const saveEdit = () => {
+    const id = editing();
+    const text = editDraft().trim();
+    if (id === null || !text) return;
+    notes.update((list) => list.map((note) => (note.id === id ? { ...note, text, source: "Edited by you", tone: "y" } : note)));
+    editing.set(null);
   };
 
   const ordered = () => {
@@ -1224,7 +1307,8 @@ export function TeamMemory() {
         >
           <Col gap={1}>
             <Each of={ordered()}>
-              {(note) => (
+              {(note, i) => (
+                <Reveal delay={staggerDelay(i())}>
                 <Row
                   gap={8}
                   align="flex-start"
@@ -1247,7 +1331,19 @@ export function TeamMemory() {
                     style={{ marginTop: 1 }}
                   />
                   <Col gap={3} style={{ flex: 1, minWidth: 0 }}>
-                    <T size={12.5} style={{ lineHeight: 18 }}>{note().text}</T>
+                    <If
+                      when={editing() === note().id}
+                      else={<T size={12.5} style={{ lineHeight: 18 }}>{note().text}</T>}
+                    >
+                      <Field
+                        value={editDraft()}
+                        onChange={(value) => editDraft.set(value)}
+                        onSubmit={saveEdit}
+                        placeholder="What should the agent remember?"
+                        accessibilityLabel="Edit memory"
+                        style={{ minHeight: 32 }}
+                      />
+                    </If>
                     <Row gap={6}>
                       <Tag tone={note().tone}>{note().source}</Tag>
                       <If when={note().pinned}>
@@ -1255,6 +1351,23 @@ export function TeamMemory() {
                       </If>
                     </Row>
                   </Col>
+                  <If
+                    when={editing() === note().id}
+                    else={
+                      <IconButton
+                        icon="sliders"
+                        size={24}
+                        label="Edit memory"
+                        onPress={() => startEdit(note())}
+                        style={{ marginTop: 1 }}
+                      />
+                    }
+                  >
+                    <Row gap={1}>
+                      <IconButton icon="check" size={24} label="Save memory" onPress={saveEdit} style={{ marginTop: 1 }} />
+                      <IconButton icon="x" size={24} label="Cancel edit" onPress={() => editing.set(null)} style={{ marginTop: 1 }} />
+                    </Row>
+                  </If>
                   <IconButton
                     icon="trash"
                     size={24}
@@ -1263,6 +1376,7 @@ export function TeamMemory() {
                     style={{ marginTop: 1 }}
                   />
                 </Row>
+                </Reveal>
               )}
             </Each>
           </Col>
@@ -1338,7 +1452,8 @@ export function ToolsAndConnections() {
       <Divider />
       <Col gap={0} style={{ paddingVertical: 4 }}>
         <Each of={tools()}>
-          {(tool) => (
+          {(tool, i) => (
+            <Reveal delay={staggerDelay(i())}>
             <Row gap={12} style={{ paddingVertical: 9 }}>
               <View style={{ opacity: tool().on ? 1 : 0.5, transitionProperty: "opacity", transitionDuration: ui().motion.fast }}>
                 <BrandTile label={tool().label} bg={tool().bg} fg={tool().fg} />
@@ -1354,6 +1469,7 @@ export function ToolsAndConnections() {
               </Col>
               <Switch checked={tool().on} onChange={() => toggle(tool().id)} label={`Use ${tool().name}`} />
             </Row>
+            </Reveal>
           )}
         </Each>
       </Col>
@@ -1573,7 +1689,8 @@ export function RecurringJobs() {
       <Divider />
       <Col gap={0} style={{ paddingVertical: 2 }}>
         <Each of={jobs()}>
-          {(job) => (
+          {(job, i) => (
+            <Reveal delay={staggerDelay(i())}>
             <Row gap={12} style={{ paddingVertical: 9, opacity: job().enabled ? 1 : 0.6, transitionProperty: "opacity", transitionDuration: ui().motion.fast }}>
               <View
                 style={{
@@ -1624,6 +1741,7 @@ export function RecurringJobs() {
                 <Switch checked={job().enabled} onChange={() => toggle(job().id)} label={job().name} />
               </Row>
             </Row>
+            </Reveal>
           )}
         </Each>
       </Col>
@@ -1705,15 +1823,18 @@ const containsChange = (node: FileNode): boolean =>
 const countChanges = (nodes: FileNode[]): number =>
   nodes.reduce((total, node) => total + (node.children ? countChanges(node.children) : node.status ? 1 : 0), 0);
 
-function flattenFiles(nodes: FileNode[], open: string[], query: string, prefix = "", depth = 0): FlatFile[] {
+function flattenFiles(nodes: FileNode[], open: string[], query: string, onlyChanged: boolean, prefix = "", depth = 0): FlatFile[] {
   const rows: FlatFile[] = [];
   for (const node of nodes) {
-    if (!hasMatch(node, query)) continue;
+    if (!hasMatch(node, query) || (onlyChanged && !containsChange(node))) continue;
     const path = prefix ? `${prefix}/${node.name}` : node.name;
     const folder = !!node.children;
-    const isOpen = folder && (!!query || open.includes(path));
+    const isOpen = folder && (!!query || onlyChanged || open.includes(path));
     rows.push({ path, name: node.name, depth, folder, open: isOpen, status: node.status, changedInside: folder && containsChange(node) });
-    if (folder && isOpen) rows.push(...flattenFiles(node.children!.filter((child) => hasMatch(child, query)), open, query, path, depth + 1));
+    if (folder && isOpen) {
+      const children = node.children!.filter((child) => hasMatch(child, query) && (!onlyChanged || containsChange(child)));
+      rows.push(...flattenFiles(children, open, query, onlyChanged, path, depth + 1));
+    }
   }
   return rows;
 }
@@ -1732,6 +1853,7 @@ export function FileExplorer() {
   const open = signal<string[]>(["src", "src/components"]);
   const selected = signal("src/components/CommandPalette.tsx");
   const query = signal("");
+  const onlyChanged = signal(false);
   const resetNonce = signal(0);
 
   const toggleFolder = (path: string) => {
@@ -1743,7 +1865,7 @@ export function FileExplorer() {
     resetNonce.update((nonce) => nonce + 1);
   };
 
-  const rows = () => flattenFiles(FILE_TREE, open(), query().trim().toLowerCase());
+  const rows = () => flattenFiles(FILE_TREE, open(), query().trim().toLowerCase(), onlyChanged());
 
   return (
     <Panel pad={14} elevation="card" style={{ width: "100%", maxWidth: 440, display: "flex", flexDirection: "column", alignSelf: "center" }}>
@@ -1774,6 +1896,17 @@ export function FileExplorer() {
         >
           <T size={10.5} tone="muted" style={{ fontVariant: ["tabular-nums"] }}>{countChanges(FILE_TREE)} changed</T>
         </View>
+        <Each of={[onlyChanged() ? "on" : "off"]} key={(state) => state}>
+          {(state) => (
+            <IconButton
+              icon="filter"
+              size={28}
+              variant={state() === "on" ? "on" : "ghost"}
+              label="Only changed files"
+              onPress={() => onlyChanged.set(state() !== "on")}
+            />
+          )}
+        </Each>
       </Row>
 
       <Scroll style={{ maxHeight: 246, paddingVertical: 4 }}>
@@ -1781,41 +1914,50 @@ export function FileExplorer() {
           when={rows().length > 0}
           else={
             <Col align="center" gap={4} style={{ paddingVertical: 22 }}>
-              <T size={13} weight={500}>No matching files</T>
-              <Text style={typeStyle(12, 400, ui().c.muted)}>{`Nothing in the project is called “${query().trim()}”.`}</Text>
-              <Pill size="sm" variant="line" onPress={clearFilter}>Clear filter</Pill>
+              <If
+                when={onlyChanged()}
+                else={
+                  <Col align="center" gap={4}>
+                    <T size={13} weight={500}>No matching files</T>
+                    <Text style={typeStyle(12, 400, ui().c.muted)}>{`Nothing in the project is called “${query().trim()}”.`}</Text>
+                    <Pill size="sm" variant="line" onPress={clearFilter}>Clear filter</Pill>
+                  </Col>
+                }
+              >
+                <T size={13} weight={500}>No changed files</T>
+                <T size={12} tone="muted">The agent has not touched anything in this view.</T>
+                <Pill size="sm" variant="line" onPress={() => { onlyChanged.set(false); clearFilter(); }}>Show all files</Pill>
+              </If>
             </Col>
           }
         >
           <Col gap={0}>
             <Each of={rows()} key={(row) => row.path}>
-              {(row) => (
-                <View
-                  role="treeitem"
-                  focusable
-                  accessibilityState={{ selected: !row().folder && selected() === row().path, expanded: row().folder ? row().open : undefined }}
-                  onPress={() => {
-                    if (row().folder) toggleFolder(row().path);
-                    else selected.set(row().path);
-                  }}
-                  style={{
-                    height: 28,
-                    paddingLeft: 7 + row().depth * 14,
-                    paddingRight: 8,
-                    borderRadius: ui().r.sm,
-                    display: "flex",
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 6,
-                    cursor: "pointer",
-                    backgroundColor: !row().folder && selected() === row().path ? ui().c.accentBg : "transparent",
-                    transitionProperty: "background-color",
-                    transitionDuration: ui().motion.fast,
-                    transitionTimingFunction: ui().motion.ease,
-                  }}
-                  hoverStyle={{ backgroundColor: !row().folder && selected() === row().path ? ui().c.accentBg : ui().c.row }}
-                  activeStyle={{ opacity: 0.85 }}
-                >
+              {(row, i) => (
+                <Reveal delay={staggerDelay(i())}>
+                  <GlideSurface
+                    role="treeitem"
+                    focusable
+                    accessibilityState={{ selected: !row().folder && selected() === row().path, expanded: row().folder ? row().open : undefined }}
+                    onPress={() => {
+                      if (row().folder) toggleFolder(row().path);
+                      else selected.set(row().path);
+                    }}
+                    glideColor={!row().folder && selected() === row().path ? ui().c.accentBg : ui().c.row}
+                    style={{
+                      height: 28,
+                      paddingLeft: 7 + row().depth * 14,
+                      paddingRight: 8,
+                      borderRadius: ui().r.sm,
+                      cursor: "pointer",
+                      backgroundColor: !row().folder && selected() === row().path ? ui().c.accentBg : "transparent",
+                      transitionProperty: "background-color",
+                      transitionDuration: ui().motion.fast,
+                      transitionTimingFunction: ui().motion.ease,
+                    }}
+                    activeStyle={{ opacity: 0.85 }}
+                  >
+                    <View style={{ flex: 1, display: "flex", flexDirection: "row", alignItems: "center", gap: 6 }}>
                   <View style={{ width: 13, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                     <If when={row().folder}>
                       <If when={row().open} else={<Icon name="chevron-right" size={10} tone="muted" />}>
@@ -1846,7 +1988,9 @@ export function FileExplorer() {
                       {row().status ?? ""}
                     </T>
                   </If>
-                </View>
+                    </View>
+                  </GlideSurface>
+                </Reveal>
               )}
             </Each>
           </Col>
@@ -1857,7 +2001,7 @@ export function FileExplorer() {
         <Text
           style={[typeStyle(10.5, 400, ui().c.muted, true), { flex: 1, numberOfLines: 1 }]}
         >
-          {selected() || `${countChanges(FILE_TREE)} files changed by the agent`}
+          {onlyChanged() ? `${countChanges(FILE_TREE)} files changed by the agent` : selected() || `${countChanges(FILE_TREE)} files changed by the agent`}
         </Text>
         <Text style={typeStyle(10, 400, ui().c.faint)}>{`${rows().length} rows`}</Text>
       </Row>

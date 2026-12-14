@@ -1,13 +1,17 @@
 import {
   Animated,
+  Canvas,
   Easing,
+  Path2D,
   Text,
   View,
+  platform,
   createMotion,
   createAnimatedValue,
   effect,
   signal,
   reduceMotion,
+  split,
   type ColorValue,
   type JSX,
   type TextProps,
@@ -45,9 +49,9 @@ export interface TProps extends Omit<TextProps, "style" | "children"> {
   children?: JSX.Element;
 }
 
-/** Text with designme's type defaults: 13pt Inter, 1.45 line height, fg. */
+/** Text with designme's type defaults: 14pt Inter, 1.5 line height, fg. */
 export function T(props: TProps) {
-  const { size = 13, weight = 400, tone = "fg", color, mono, italic, caps, align, style, numberOfLines, children, ...rest } = props;
+  const { size = 14, weight = 400, tone = "fg", color, mono, italic, caps, align, style, numberOfLines, children, ...rest } = props;
   return (
     <Text
       {...rest}
@@ -56,7 +60,7 @@ export function T(props: TProps) {
           fontFamily: mono ? ui().mono : ui().sans,
           fontSize: size,
           fontWeight: weight,
-          lineHeight: Math.round(size * 1.45),
+          lineHeight: Math.round(size * 1.5),
           color: color ?? toneColor(tone),
           fontStyle: italic ? "italic" : undefined,
           textTransform: caps ? "uppercase" : undefined,
@@ -127,6 +131,61 @@ export type IconName =
   | "check-circle" | "x-circle" | "plus-circle" | "minus" | "sliders" | "activity"
   | "corner" | "split" | "merge" | "thumb-up" | "thumb-down" | "bookmark" | "key";
 
+/** Lucide-style line paths in a 24pt box, drawn natively on every visual
+ * platform; the terminal keeps the compact glyphs below. */
+const ICON_PATHS: Partial<Record<IconName, string>> = {
+  check: "M5 12l4 4L19 6", x: "M6 6l12 12M18 6L6 18", plus: "M12 5v14M5 12h14", minus: "M5 12h14",
+  "arrow-right": "M4 12h16M14 6l6 6-6 6", "arrow-left": "M20 12H4M10 6l-6 6 6 6",
+  "arrow-up": "M12 20V4M6 10l6-6 6 6", "arrow-down": "M12 4v16M6 14l6 6 6-6",
+  "arrow-up-right": "M7 17L17 7M8 7h9v9", "chevron-down": "m6 9 6 6 6-6",
+  "chevron-up": "m6 15 6-6 6 6", "chevron-right": "m9 6 6 6-6 6", "chevron-left": "m15 6-6 6 6 6",
+  search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5",
+  sparkles: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z",
+  spark: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z",
+  file: "M6 3h8l4 4v14H6zM14 3v5h5", clock: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2",
+  dots: "M5 12h.01M12 12h.01M19 12h.01", copy: "M8 8h11v11H8zM5 16V5h11",
+  refresh: "M20 11a8 8 0 0 0-14-5L4 8M4 4v4h4M4 13a8 8 0 0 0 14 5l2-2M20 20v-4h-4",
+  play: "M8 5l11 7-11 7z", pause: "M8 5v14M16 5v14", stop: "M6 6h12v12H6z",
+  mic: "M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11v1a7 7 0 0 0 14 0v-1M12 19v3",
+  paperclip: "M20 11.5l-7.8 7.8a5 5 0 0 1-7-7L13 4.5a3.5 3.5 0 0 1 5 5l-7.8 7.8a2 2 0 0 1-2.8-2.8L14 9",
+  send: "M12 20V4M6 10l6-6 6 6", bell: "M18 15V10a6 6 0 0 0-12 0v5l-2 3h16zM10 21h4",
+  message: "M4 5h16v11H9l-5 4z", folder: "M3 7h6l2 2h10v10H3z",
+  calendar: "M4 6h16v14H4zM8 3v4M16 3v4M4 10h16", chart: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+  command: "M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z",
+  settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-2-3-2 1-2-1V4h-4v4l-2 1-2-1-2 3 2 1v2l-2 1 2 3 2-1 2 1v4h4v-4l2-1 2 1 2-3-2-1z",
+  lock: "M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3", external: "M14 4h6v6M20 4l-9 9M18 14v5H5V6h5",
+  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
+  users: "M9 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 5a4 4 0 0 1 0 8M18 14a7 7 0 0 1 4 7",
+  tools: "M14 6a5 5 0 0 0 6 6l-8 8-6-6 8-8zM4 4l4 4", terminal: "m5 7 5 5-5 5M13 17h6",
+  eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+  trash: "M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6", info: "M12 11v6M12 7h.01M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z",
+  alert: "M12 4L2 21h20zM12 10v5M12 18h.01", branch: "M6 4v10a4 4 0 0 0 4 4h8M6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
+  layers: "m12 3 9 5-9 5-9-5zM3 13l9 5 9-5", grid: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
+  filter: "M4 5h16l-6 7v6l-4 2v-8z", undo: "M9 7L4 12l5 5M4 12h10a6 6 0 0 1 0 12",
+  star: "m12 3 3 6 6 1-4.5 4.5L18 21l-6-3-6 3 1.5-6.5L3 10l6-1z", zap: "M13 2L4 14h7l-1 8 9-12h-7z",
+  dollar: "M12 3v18M16 7H9a2 2 0 0 0 0 4h6a2 2 0 0 1 0 4H8", code: "m9 8-5 4 5 4M15 8l5 4-5 4",
+  link: "M10 14a4 4 0 0 0 6 .5l2-2a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6-.5l-2 2a4 4 0 0 0 6 6l1-1",
+  history: "M3 12a9 9 0 1 0 3-7M3 4v5h5M12 7v5l4 2", cpu: "M7 7h10v10H7zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3",
+  database: "M12 3c5 0 8 1.5 8 3s-3 3-8 3-8-1.5-8-3 3-3 8-3zM4 6v12c0 1.5 3 3 8 3s8-1.5 8-3V6",
+  shield: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z", globe: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM4 12h16M12 4c3 4 3 12 0 16M12 4c-3 4-3 12 0 16",
+  download: "M12 3v13M7 12l5 5 5-5M4 21h16", upload: "M12 21V8M7 12l5-5 5 5M4 3h16",
+  volume: "M4 10h4l5-5v14l-5-5H4zM17 9a4 4 0 0 1 0 6", moon: "M20 15.5A8 8 0 1 1 8.5 4 6.5 6.5 0 0 0 20 15.5z",
+  sun: "M12 5v2M12 17v2M5 12H3M21 12h-2M6 6l1.5 1.5M16.5 16.5L18 18M18 6l-1.5 1.5M7.5 16.5L6 18M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z",
+  pin: "M12 21v-8M8 3h8l-1 6 3 3H6l3-3z", flag: "M5 21V4h12l-2 4 2 4H5", circle: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z",
+  "check-circle": "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM8 12l3 3 5-6", "x-circle": "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM9 9l6 6M15 9l-6 6",
+  "plus-circle": "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v8M8 12h8", sliders: "M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M8 14v6",
+  activity: "M3 12h4l3 7 4-14 3 7h4", corner: "M9 5v9a3 3 0 0 0 3 3h8M17 14l3 3-3 3", split: "M6 3v6a3 3 0 0 0 3 3h9M6 21v-6a3 3 0 0 1 3-3M15 9l3 3-3 3",
+  merge: "M6 3v6a3 3 0 0 0 3 3h9M18 9l3 3-3 3", "thumb-up": "M7 10v11H3V10zM7 10l4-7 1 1v5h6a2 2 0 0 1 2 2l-2 8H7",
+  "thumb-down": "M7 14V3H3v11zM7 14l4 7 1-1v-5h6a2 2 0 0 0 2-2l-2-8H7", bookmark: "M6 3h12v18l-6-4-6 4z",
+  key: "M14 7a4 4 0 1 0-4 4l-6 6v3h3l2-2h3v-3h3v-3h3V7z",
+};
+
+const REVEAL_EASE = {
+  blueprint: Easing.bezier(0.65, 0, 0.25, 1),
+  soft: Easing.bezier(0.22, 1, 0.36, 1),
+  studio: Easing.bezier(0.23, 1, 0.32, 1),
+};
+
 const GLYPH: Record<IconName, string> = {
   check: "✓", x: "✕", plus: "+", "arrow-right": "→", "arrow-left": "←", "arrow-up": "↑",
   "arrow-down": "↓", "arrow-up-right": "↗", "chevron-down": "▾", "chevron-right": "›",
@@ -154,7 +213,25 @@ export interface IconProps {
 /** A line icon at the design system's stroke weight; the terminal gets a glyph. */
 export function Icon(props: IconProps) {
   const { name, size = 16, tone = "fg2", color, style } = props;
-  const glyph = GLYPH[name] ?? "·";
+  const path = ICON_PATHS[name];
+  if (platform.idiom !== "terminal" && path) {
+    return (
+      <Canvas
+        accessibilityElementsHidden
+        style={[{ width: size, height: size }, style]}
+        draw={(cx, bounds) => {
+          cx.save();
+          cx.scale(bounds.width / 24, bounds.height / 24);
+          cx.strokeStyle = color ?? toneColor(tone);
+          cx.lineWidth = ui().style === "studio" ? 1.5 : 1.7;
+          cx.lineCap = ui().square ? "butt" : "round";
+          cx.lineJoin = ui().square ? "miter" : "round";
+          cx.stroke(new Path2D(path));
+          cx.restore();
+        }}
+      />
+    );
+  }
   return (
     <Text
       accessibilityElementsHidden
@@ -172,7 +249,7 @@ export function Icon(props: IconProps) {
         style,
       ]}
     >
-      {glyph}
+      {GLYPH[name] ?? "·"}
     </Text>
   );
 }
@@ -235,6 +312,22 @@ export function Pill(props: PillProps) {
   const fill = () => {
     const c = ui().c;
     if (disabled) return { backgroundColor: c.disFill, boxShadow: ui().shadow.softRing };
+    if (ui().style === "studio") {
+      if (variant === "primary" || variant === "accent") {
+        return {
+          backgroundImage: `linear-gradient(180deg, ${ui().dark ? "#ffffff" : "#2a2a2a"}, ${ui().dark ? "#e0e0e0" : "#0a0a0a"})`,
+          boxShadow: ui().dark
+            ? "inset 0 0 0 1px rgba(255,255,255,0.12), 0 1px 3px rgba(0,0,0,0.5)"
+            : "inset 0 0 0 1px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.18)",
+        };
+      }
+      if (variant === "line" || variant === "soft") {
+        return {
+          backgroundImage: `linear-gradient(180deg, ${ui().dark ? "#1f1f1f" : "#ffffff"}, ${ui().dark ? "#1f1f1f" : "#ffffff"})`,
+          boxShadow: ui().dark ? "inset 0 0 0 1px rgba(255,255,255,0.1)" : "inset 0 0 0 1px rgba(0,0,0,0.12)",
+        };
+      }
+    }
     switch (variant) {
       case "primary": case "accent": return { backgroundColor: c.accent, boxShadow: undefined };
       case "ink": return { backgroundColor: c.ink, boxShadow: undefined };
@@ -262,7 +355,7 @@ export function Pill(props: PillProps) {
       hoverStyle={disabled || !onPress ? undefined : variant === "primary" || variant === "accent"
         ? { backgroundColor: ui().c.accent2 }
         : { backgroundColor: variant === "ghost" ? ui().c.row : ui().c.row }}
-      activeStyle={disabled ? undefined : { opacity: 0.86 }}
+      activeStyle={disabled ? undefined : ui().style === "studio" && (variant === "primary" || variant === "accent") ? { opacity: 0.86, scale: 0.97 } : { opacity: 0.86 }}
       focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
     >
       {icon ? <Icon name={icon} size={14} color={fgColor()} /> : null}
@@ -439,7 +532,7 @@ export function Avatar(props: { initials: string; size?: number; color?: (typeof
     }
   };
   return (
-    <View style={[{ width: size, height: size, borderRadius: 999, alignItems: "center", justifyContent: "center", display: "flex", flexShrink: 0 }, { backgroundColor: fill()[0] }, style]}>
+    <View style={[{ width: size, height: size, borderRadius: ui().r.pill, alignItems: "center", justifyContent: "center", display: "flex", flexShrink: 0 }, { backgroundColor: fill()[0] }, style]}>
       <T size={Math.round(size * 0.45)} weight={500} color={fill()[1]} style={{ lineHeight: size }}>{initials}</T>
     </View>
   );
@@ -480,8 +573,8 @@ export function LiveDot(props: { color?: string; size?: number }) {
 export function ProgressBar(props: { value: number; height?: number; color?: string; track?: string; style?: StyleProp<ViewStyle> }) {
   const { value, height = 4, color, track, style } = props;
   return (
-    <View style={[{ height, borderRadius: 999, backgroundColor: track ?? ui().c.rail, overflow: "hidden", width: "100%" }, style]}>
-      <View style={{ height, width: `${Math.max(0, Math.min(100, value))}%`, borderRadius: 999, backgroundColor: color ?? ui().c.accentMark }} />
+    <View style={[{ height, borderRadius: ui().r.pill, backgroundColor: track ?? ui().c.rail, overflow: "hidden", width: "100%" }, style]}>
+      <View style={{ height, width: `${Math.max(0, Math.min(100, value))}%`, borderRadius: ui().r.pill, backgroundColor: color ?? ui().c.accentMark }} />
     </View>
   );
 }
@@ -511,6 +604,7 @@ export interface FieldProps {
 
 export function Field(props: FieldProps) {
   const { value, onChange, placeholder, icon, multiline, onSubmit, style, inputStyle, trailing, accessibilityLabel } = props;
+  const focused = signal(false);
   return (
     <View
       style={[
@@ -518,7 +612,7 @@ export function Field(props: FieldProps) {
           display: "flex", flexDirection: "row", alignItems: multiline ? "flex-start" : "center",
           gap: 8, minHeight: multiline ? 64 : 40, paddingHorizontal: 12, paddingVertical: multiline ? 10 : 0,
           backgroundColor: ui().c.surface, borderRadius: multiline ? ui().r.box : ui().r.field,
-          boxShadow: `inset 0 0 0 1px ${ui().c.fieldLine}`,
+          boxShadow: `inset 0 0 0 1px ${focused() ? ui().c.fieldLineStrong : ui().c.fieldLine}`,
         },
         style,
       ]}
@@ -527,6 +621,8 @@ export function Field(props: FieldProps) {
       <Input
         value={value}
         onChange={(e) => onChange(e.value)}
+        onFocus={() => focused.set(true)}
+        onBlur={() => focused.set(false)}
         onSubmit={onSubmit ? () => onSubmit() : undefined}
         placeholder={placeholder}
         multiline={multiline}
@@ -543,33 +639,122 @@ export function Field(props: FieldProps) {
 
 /* ------------------------------------------------------------------ motion */
 
-/** Wraps a demo (or any content) in designme's entrance: fade and rise. */
-export function Reveal(props: { children: JSX.Element; style?: StyleProp<ViewStyle>; delay?: number }) {
-  const motion = createMotion({
-    enter: {
-      keyframes: { opacity: [0, 1], translateY: [6, 0] },
-      duration: ui().motion.enter,
-      delay: props.delay ?? 0,
-      easing: Easing.bezier(0.22, 1, 0.36, 1),
-    },
-  });
-  return <View style={[props.style, motion.style]}>{props.children}</View>;
+/** designme's row entrance: 40ms lead, then a style-sized step per row. */
+export function staggerDelay(index: number): number {
+  return 40 + index * ui().motion.stagger;
 }
 
-/** A shimmering line for work in progress: the ink breathes. */
+/** Wraps a demo (or any content) in designme's entrance: fade, rise and a
+ * style-sized blur that clears as the content settles. */
+export function Reveal(props: { children: JSX.Element; style?: StyleProp<ViewStyle>; delay?: number }) {
+  const clear = signal(false);
+  effect(() => {
+    const id = setTimeout(() => clear.set(true), props.delay ?? 0);
+    return () => clearTimeout(id);
+  });
+  const motion = createMotion({
+    enter: {
+      keyframes: { opacity: [0, 1], translateY: [4, 0] },
+      duration: ui().motion.enter,
+      delay: props.delay ?? 0,
+      easing: REVEAL_EASE[ui().style],
+    },
+  });
+  return (
+    <View style={[
+      props.style,
+      motion.style,
+      {
+        filter: clear() ? "none" : `blur(${ui().motion.blurIn * 0.7}px)`,
+        transitionProperty: "filter",
+        transitionDuration: ui().motion.enter,
+        transitionTimingFunction: ui().motion.ease,
+      },
+    ]}>
+      {props.children}
+    </View>
+  );
+}
+
+/** A highlight that sweeps across work in progress, like designme's .dm-shim. */
 export function Shimmer(props: { children: JSX.Element; style?: StyleProp<TextStyle>; active?: boolean }) {
   const value = createAnimatedValue(0);
   effect(() => {
     if (props.active === false || reduceMotion()) return;
-    const anim = Animated.loop(Animated.sequence([
-      Animated.timing(value, { toValue: 1, duration: 1100, easing: Easing.inOut(Easing.quad) }),
-      Animated.timing(value, { toValue: 0, duration: 1100, easing: Easing.inOut(Easing.quad) }),
-    ]));
+    const anim = Animated.loop(
+      Animated.timing(value, { toValue: 1, duration: 2200, easing: Easing.linear }),
+    );
     anim.start();
     return () => anim.stop();
   });
-  const color = value.interpolate({ inputRange: [0, 1], outputRange: [ui().c.fg2, ui().c.faint] });
+  const c = ui().c;
+  const color = value.interpolate({
+    inputRange: [0, 0.3, 0.5, 0.7, 1],
+    outputRange: [c.fg, c.faint, c.fg, c.faint, c.fg],
+  });
   return <T size={13} style={[props.style, { color }]}>{props.children}</T>;
+}
+
+/** Folds a panel open from its top edge, the way designme's grid folds work. */
+export function Fold(props: { open: boolean; children: JSX.Element; style?: StyleProp<ViewStyle>; duration?: number }) {
+  return (
+    <View style={[
+      {
+        overflow: "hidden",
+        opacity: props.open ? 1 : 0,
+        visibility: props.open ? "visible" : "hidden",
+        pointerEvents: props.open ? "auto" : "none",
+        clipPath: props.open ? "inset(0px)" : "inset(0px 0px 100% 0px)",
+        transitionProperty: "opacity, clip-path",
+        transitionDuration: props.duration ?? ui().motion.base,
+        transitionTimingFunction: ui().motion.ease,
+      },
+      props.style,
+    ]}
+    accessibilityElementsHidden={!props.open}
+  >
+      {props.children}
+    </View>
+  );
+}
+
+/** A list row whose hovered highlight glides under the pointer. */
+export function GlideSurface(props: ViewProps & { children: JSX.Element; glideColor?: string }) {
+  const [own, rest] = split(props, ["children", "style", "glideColor", "onMouseMove", "onMouseEnter", "onMouseLeave"]);
+  const x = createAnimatedValue(-200);
+  const hovered = signal(false);
+  return (
+    <View
+      {...rest}
+      onMouseEnter={(e) => {
+        hovered.set(true);
+        own.onMouseEnter?.(e);
+      }}
+      onMouseMove={(e) => {
+        x.timing(e.position.x - 96, { duration: ui().motion.glide, easing: Easing.out(Easing.quad) });
+        own.onMouseMove?.(e);
+      }}
+      onMouseLeave={(e) => {
+        hovered.set(false);
+        own.onMouseLeave?.(e);
+      }}
+      style={[{ position: "relative", overflow: "hidden" }, own.style]}
+    >
+      <View
+        style={{
+          position: "absolute", top: 0, bottom: 0, left: 0, width: 192,
+          translate: [x, 0],
+          opacity: hovered() ? 1 : 0,
+          pointerEvents: "none",
+          borderRadius: ui().r.sm,
+          backgroundColor: own.glideColor ?? ui().c.row,
+          transitionProperty: "opacity",
+          transitionDuration: ui().motion.fast,
+        }}
+      />
+      {own.children}
+    </View>
+  );
 }
 
 /** The terminal's own glyph for an icon, for places where a View cannot sit. */
@@ -682,7 +867,7 @@ export function Slider(props: { value: number; onChange: (value: number) => void
           position: "absolute",
           left: `${props.value}%`,
           marginLeft: -7,
-          width: 14, height: 14, borderRadius: 999,
+          width: 14, height: 14, borderRadius: ui().r.pill,
           backgroundColor: ui().c.surface, boxShadow: "0 0 0 1px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.18)",
         }}
       />
@@ -769,14 +954,14 @@ export function Badge(props: { children: JSX.Element; tone?: "accent" | "neutral
     return c.onAccent;
   };
   return (
-    <View style={[{ minWidth: 16, height: 16, paddingHorizontal: 4, borderRadius: 999, backgroundColor: bg(), alignItems: "center", justifyContent: "center" }, props.style]}>
+    <View style={[{ minWidth: 16, height: 16, paddingHorizontal: 4, borderRadius: ui().r.pill, backgroundColor: bg(), alignItems: "center", justifyContent: "center" }, props.style]}>
       <T size={10} weight={500} color={fg()} style={{ lineHeight: 16 }}>{props.children}</T>
     </View>
   );
 }
 
 export function Dot(props: { color?: string; size?: number; style?: StyleProp<ViewStyle> }) {
-  return <View style={[{ width: props.size ?? 6, height: props.size ?? 6, borderRadius: 999, backgroundColor: props.color ?? ui().c.muted },
+  return <View style={[{ width: props.size ?? 6, height: props.size ?? 6, borderRadius: ui().r.pill, backgroundColor: props.color ?? ui().c.muted },
     props.style]} />;
 }
 

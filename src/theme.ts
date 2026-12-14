@@ -134,7 +134,9 @@ export interface MotionTokens {
   glide: number;
   ease: `cubic-bezier(${string})`;
   easeIO: `cubic-bezier(${string})`;
+  /** Scale and tilt overshoot by 3.5%, then settle: designme's --dm-ease-pop. */
   easePop: `cubic-bezier(${string})`;
+  /** The style's own settle curve; designme maps --dm-ease-spring to --dm-ease. */
   easeSpring: `cubic-bezier(${string})`;
   blurIn: number;
   stagger: number;
@@ -264,22 +266,32 @@ const studioDark: Palette = {
 
 const radii = (style: ThemeStyle): Radii =>
   style === "blueprint"
-    ? { card: 0, lg: 0, inner: 0, sm: 0, xs: 0, tiny: 0, field: 0, box: 0, tag: 0, pill: 999 }
+    ? { card: 0, lg: 0, inner: 0, sm: 0, xs: 0, tiny: 0, field: 0, box: 0, tag: 0, pill: 0 }
     : style === "studio"
       ? { card: 22, lg: 24, inner: 10, sm: 8, xs: 6, tiny: 4, field: 10, box: 16, tag: 999, pill: 999 }
       : { card: 20, lg: 25, inner: 15, sm: 10, xs: 5, tiny: 3, field: 10, box: 14, tag: 7, pill: 999 };
 
 const shadows = (style: ThemeStyle, dark: boolean): Shadows => {
   if (style === "blueprint") {
-    return {
-      card: "0 0 0 1px rgba(227,227,221,0.5)",
-      pop: "0 0 0 1px rgba(210,210,203,0.5), 0 12px 28px -14px rgba(20,20,12,0.22)",
-      toast: "0 0 0 1px rgba(210,210,203,0.5), 0 10px 24px -14px rgba(20,20,12,0.24)",
-      lift: "0 0 0 1px rgba(20,20,12,0.5)",
-      softRing: "inset 0 0 0 1px rgba(20,20,12,0.045)",
-      onTint: "0 0 0 1px rgba(227,227,221,0.5)",
-      onTintHover: "0 0 0 1px rgba(210,210,203,0.5), 0 12px 28px -14px rgba(20,20,12,0.18)",
-    };
+    return dark
+      ? {
+          card: "0 0 0 1px rgba(51,51,51,0.5)",
+          pop: "0 0 0 1px rgba(128,128,122,0.45), 0 16px 32px -14px rgba(0,0,0,0.7)",
+          toast: "0 0 0 1px rgba(128,128,122,0.45), 0 12px 28px -14px rgba(0,0,0,0.7)",
+          lift: "0 0 0 1px rgba(201,201,201,0.5)",
+          softRing: "inset 0 0 0 1px rgba(255,255,255,0.04)",
+          onTint: "0 0 0 1px rgba(51,51,51,0.5)",
+          onTintHover: "0 0 0 1px rgba(128,128,122,0.45), 0 16px 32px -14px rgba(0,0,0,0.7)",
+        }
+      : {
+          card: "0 0 0 1px rgba(227,227,221,0.5)",
+          pop: "0 0 0 1px rgba(210,210,203,0.5), 0 12px 28px -14px rgba(20,20,12,0.22)",
+          toast: "0 0 0 1px rgba(210,210,203,0.5), 0 10px 24px -14px rgba(20,20,12,0.24)",
+          lift: "0 0 0 1px rgba(20,20,12,0.5)",
+          softRing: "inset 0 0 0 1px rgba(20,20,12,0.045)",
+          onTint: "0 0 0 1px rgba(227,227,221,0.5)",
+          onTintHover: "0 0 0 1px rgba(210,210,203,0.5), 0 12px 28px -14px rgba(20,20,12,0.18)",
+        };
   }
   if (style === "studio") {
     return dark
@@ -328,7 +340,7 @@ const motion = (style: ThemeStyle): MotionTokens =>
     ? {
         fast: 140, base: 300, slow: 440, enter: 220, exit: 120, press: 60, glide: 160,
         ease: "cubic-bezier(.65,0,.25,1)", easeIO: "cubic-bezier(.65,0,.25,1)",
-        easePop: "cubic-bezier(.65,0,.25,1)", easeSpring: "cubic-bezier(.65,0,.25,1)",
+        easePop: "cubic-bezier(.34,1.3,.64,1)", easeSpring: "cubic-bezier(.65,0,.25,1)",
         blurIn: 0, stagger: 14,
       }
     : style === "studio"
