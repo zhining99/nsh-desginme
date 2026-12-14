@@ -16,6 +16,16 @@ test("a component page opens and replays", async () => {
   expect(app.texts()).toContain("USAGE");
 });
 
+test("folding a delegation branch removes its rows from layout", async () => {
+  const app = await open("./App.tsx", { width: 1280, height: 900 });
+  await app.press("label:Delegation tree");
+  expect(app.texts()).toContain("Web search");
+  await app.press("label:Fold Research");
+  await app.waitFor("label:Open Research");
+  expect(app.texts()).not.toContain("Web search");
+  expect(app.texts()).toContain("Orchestrator");
+});
+
 test("the decision prompt advances and starts the agent", async () => {
   const app = await open("./App.tsx", { width: 1280, height: 900 });
   await app.press("label:Decision prompt");

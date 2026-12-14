@@ -697,24 +697,47 @@ export function Shimmer(props: { children: JSX.Element; style?: StyleProp<TextSt
 
 /** Folds a panel open from its top edge, the way designme's grid folds work. */
 export function Fold(props: { open: boolean; children: JSX.Element; style?: StyleProp<ViewStyle>; duration?: number }) {
+  const duration = props.duration ?? ui().motion.base;
+  const mounted = signal(false);
+  const shown = signal(false);
+  effect(() => {
+    const instant = reduceMotion() || duration === 0;
+    if (props.open) {
+      mounted.set(true);
+      if (instant) {
+        shown.set(true);
+        return;
+      }
+      const id = setTimeout(() => shown.set(true), 16);
+      return () => clearTimeout(id);
+    }
+    if (instant) {
+      shown.set(false);
+      mounted.set(false);
+      return;
+    }
+    shown.set(false);
+    const id = setTimeout(() => mounted.set(false), duration);
+    return () => clearTimeout(id);
+  });
   return (
-    <View style={[
-      {
-        overflow: "hidden",
-        opacity: props.open ? 1 : 0,
-        visibility: props.open ? "visible" : "hidden",
-        pointerEvents: props.open ? "auto" : "none",
-        clipPath: props.open ? "inset(0px)" : "inset(0px 0px 100% 0px)",
-        transitionProperty: "opacity, clip-path",
-        transitionDuration: props.duration ?? ui().motion.base,
-        transitionTimingFunction: ui().motion.ease,
-      },
-      props.style,
-    ]}
-    accessibilityElementsHidden={!props.open}
-  >
-      {props.children}
-    </View>
+    <If when={mounted()}>
+      <View style={[
+        {
+          overflow: "hidden",
+          opacity: shown() ? 1 : 0,
+          clipPath: shown() ? "inset(0px)" : "inset(0px 0px 100% 0px)",
+          transitionProperty: "opacity, clip-path",
+          transitionDuration: duration,
+          transitionTimingFunction: ui().motion.ease,
+        },
+        props.style,
+      ]}
+      accessibilityElementsHidden={!props.open}
+      >
+        {props.children}
+      </View>
+    </If>
   );
 }
 
