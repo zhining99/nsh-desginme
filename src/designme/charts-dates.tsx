@@ -5,6 +5,7 @@ import {
   computed,
   Text,
   View,
+  createAnimatedValue,
   createMotion,
   effect,
   reduceMotion,
@@ -23,6 +24,7 @@ import {
   Reveal,
   Row,
   SectionLabel,
+  staggerDelay,
   T,
   Tag,
   toneColor,
@@ -220,11 +222,11 @@ export function LineChart(props: LineChartProps) {
     return () => cancelAnimationFrame(frame);
   });
 
-  const data = () => CHART_DATA[range()];
+  const data = () => CHART_DATA[range()] ?? CHART_DATA["30d"];
   const subtitle = computed(() => {
     const r = range();
-    const chart = CHART_DATA[r];
-    const last = chart.current[chart.current.length - 1];
+    const chart = CHART_DATA[r] ?? CHART_DATA["30d"];
+    const last = chart.current[chart.current.length - 1] ?? 0;
     return `${r === "7d" ? "Last 7 days" : r === "30d" ? "Last 30 days" : "Last 90 days"} · ${last.toLocaleString("en-US")} today`;
   });
   const on = (key: "current" | "previous") => () => visible().includes(key);
@@ -243,7 +245,8 @@ export function LineChart(props: LineChartProps) {
     const d = data();
     const shown = chartSeries().filter((s) => visible().includes(s.key));
     const values = shown.flatMap((s) => valuesFor(s, d));
-    return niceTop(Math.max(...values));
+    const max = values.length ? Math.max(...values) : 0;
+    return niceTop(max);
   };
 
   const indexAt = (x: number) => {
@@ -268,9 +271,15 @@ export function LineChart(props: LineChartProps) {
     const shown = chartSeries().filter((s) => visible().includes(s.key));
     const tallest = shown.reduce((m, s) => Math.max(m, valuesFor(s, d)[at] ?? 0), 0);
     const y = padT + plotH * (1 - tallest / top);
+    const tipW = 148;
+    const tipH = 78;
+    const gap = 12;
+    const side = x + gap + tipW <= width ? x + gap : x - gap - tipW >= 0 ? x - gap - tipW : null;
     return {
-      left: Math.max(4, Math.min(width - 148, x - 74)),
-      top: Math.max(2, Math.min(chartHeight - 86, y - 78)),
+      left: side ?? Math.max(4, Math.min(width - tipW - 4, x - tipW / 2)),
+      top: side != null
+        ? Math.max(2, Math.min(chartHeight - tipH - 2, y - tipH / 2))
+        : y - gap - tipH >= 2 ? y - gap - tipH : Math.min(chartHeight - tipH - 2, y + gap),
     };
   };
 
@@ -439,11 +448,25 @@ export function LineChart(props: LineChartProps) {
             cx.font = `10px ${ui().sans}`;
             cx.textBaseline = "top";
             const ticks = [0, Math.floor((n - 1) / 2), n - 1];
+            const activeX = at != null ? xAt(at) : null;
             ticks.forEach((index, i) => {
               cx.textAlign = i === 0 ? "left" : i === ticks.length - 1 ? "right" : "center";
               const x = i === 0 ? padL : i === ticks.length - 1 ? padL + plotW : padL + plotW / 2;
+              if (activeX != null && i !== ticks.length - 1 && Math.abs(x - activeX) < 42) return;
               cx.fillText(d.labels[index], x, padT + plotH + 7);
             });
+            if (at != null) {
+              const label = d.labels[at];
+              cx.textAlign = "center";
+              const labelW = Math.min(plotW, cx.measureText(label).width + 12);
+              const labelX = Math.max(padL + labelW / 2, Math.min(padL + plotW - labelW / 2, activeX ?? padL));
+              cx.fillStyle = c.chip;
+              cx.beginPath();
+              cx.roundRect(labelX - labelW / 2, padT + plotH + 2, labelW, 15, 3);
+              cx.fill();
+              cx.fillStyle = c.fg2;
+              cx.fillText(label, labelX, padT + plotH + 5);
+            }
           }}
         />
 
@@ -838,7 +861,7 @@ function Sparkline(props: { points: number[]; color: () => string; progress: () 
 }
 
 function StatTile(props: { stat: StatDef; index: number; selected: () => boolean; onPress: () => void }) {
-  const reveal = useReveal(700, 160 + props.index * 80);
+  const reveal = useReveal(700, staggerDelay(props.index));
   const good = props.stat.delta >= 0;
   const display = props.stat.suffix ? `${props.stat.value}${props.stat.suffix}` : props.stat.value.toLocaleString("en-US");
   return (
@@ -895,7 +918,9 @@ export function StatCards() {
       </Row>
       <Row gap={8} align="stretch">
         {stats.map((stat, i) => (
-          <StatTile stat={stat} index={i} selected={() => selected() === i} onPress={() => selected.set(i)} />
+          <Reveal delay={staggerDelay(i)} style={{ flex: 1, minWidth: 0 }}>
+            <StatTile stat={stat} index={i} selected={() => selected() === i} onPress={() => selected.set(i)} />
+          </Reveal>
         ))}
       </Row>
       <Row gap={7} align="center" style={{ paddingHorizontal: 2 }}>
@@ -947,13 +972,15 @@ function monthCells(y: number, m: number): DayCell[] {
 
 function rangeText(start: number | null, end: number | null): string {
   if (start == null) return "Pick a date";
-  const a = partsOf(start);
-  const tail = end == null ? "…" : `${partsOf(end).d}`;
-  if (end != null && partsOf(end).m === a.m && partsOf(end).y === a.y) {
+  const lo = end != null && end < start ? end : start;
+  const hi = end != null && end < start ? start : end;
+  const a = partsOf(lo);
+  const tail = hi == null ? "…" : `${partsOf(hi).d}`;
+  if (hi != null && partsOf(hi).m === a.m && partsOf(hi).y === a.y) {
     return `${MONTHS[a.m]} ${a.d} – ${tail}, ${a.y}`;
   }
-  if (end != null) {
-    const b = partsOf(end);
+  if (hi != null) {
+    const b = partsOf(hi);
     return `${MONTHS[a.m]} ${a.d} – ${MONTHS[b.m]} ${b.d}, ${b.y}`;
   }
   return `${MONTHS[a.m]} ${a.d} – …`;
@@ -962,7 +989,7 @@ function rangeText(start: number | null, end: number | null): string {
 function daysBetween(start: number, end: number): number {
   const a = partsOf(start);
   const b = partsOf(end);
-  return Math.round((new Date(b.y, b.m, b.d).getTime() - new Date(a.y, a.m, a.d).getTime()) / 86400000) + 1;
+  return Math.abs(Math.round((new Date(b.y, b.m, b.d).getTime() - new Date(a.y, a.m, a.d).getTime()) / 86400000)) + 1;
 }
 
 export interface DatePickerProps {
@@ -990,6 +1017,7 @@ export function DatePicker(props?: DatePickerProps) {
     return a != null ? "Pick an end date" : "Pick a start date";
   });
   const monthLabel = computed(() => `${MONTHS_LONG[view().m]} ${view().y}`);
+  const monthShort = computed(() => `${MONTHS[view().m]} ${view().y}`);
   const bounds = () => {
     const a = start();
     if (a == null) return null;
@@ -1146,7 +1174,7 @@ export function DatePicker(props?: DatePickerProps) {
               <View style={{ flex: 1 }}>
                 <Text style={textStyle(11, 400, "muted")}>{selectionText()}</Text>
               </View>
-              <T size={10.5} tone="faint" style={{ fontVariant: ["tabular-nums"] }}>Dec 2026</T>
+              <Text style={textStyle(10.5, 400, "faint", { fontVariant: ["tabular-nums"] })}>{monthShort()}</Text>
             </Row>
 
             <Row gap={8} align="center" style={{ marginTop: 10 }}>
@@ -1194,22 +1222,27 @@ export function SegmentedControl(props: SegmentedControlProps) {
   const current = signal(props.initial ?? 0);
   const widths = signal<number[]>([]);
   const placed = signal(false);
+  const knobX = createAnimatedValue(0);
   const label = props.label ?? "View";
+  let first = true;
 
   effect(() => {
     const list = widths();
-    if (list.length === props.options.length && list.every((w) => w > 0)) placed.set(true);
+    const index = current();
+    if (list.length !== props.options.length || list.some((w) => !w)) return;
+    const target = list.slice(0, index).reduce((sum, w) => sum + w, 0);
+    if (first) {
+      first = false;
+      knobX.set(target);
+      placed.set(true);
+      return;
+    }
+    if (reduceMotion()) {
+      knobX.set(target);
+      return;
+    }
+    knobX.timing(target, { duration: ui().motion.base, easing: Easing.out(Easing.cubic) });
   });
-
-  const knob = () => {
-    const list = widths();
-    const before = list.slice(0, current()).reduce((sum, w) => sum + w, 0);
-    return { left: 3 + before, width: list[current()] ?? 0 };
-  };
-  const pick = (index: number) => {
-    current.set(index);
-    props.onChange?.(index);
-  };
 
   return (
     <Row
@@ -1229,14 +1262,12 @@ export function SegmentedControl(props: SegmentedControlProps) {
             position: "absolute",
             top: 3,
             bottom: 3,
-            left: knob().left,
-            width: knob().width,
+            left: 3,
+            width: widths()[current()] ?? 0,
+            translate: [knobX, 0],
             borderRadius: ui().r.pill,
             backgroundColor: ui().c.raised,
             boxShadow: ui().shadow.card,
-            transitionProperty: "all",
-            transitionDuration: ui().motion.base,
-            transitionTimingFunction: ui().motion.ease,
           }}
         />
       </If>
@@ -1245,7 +1276,10 @@ export function SegmentedControl(props: SegmentedControlProps) {
           role="tab"
           focusable
           accessibilityState={{ selected: current() === i }}
-          onPress={() => pick(i)}
+          onPress={() => {
+            current.set(i);
+            props.onChange?.(i);
+          }}
           onLayout={(e) => {
             widths.update((list) => {
               const next = [...list];
@@ -1309,14 +1343,18 @@ export function SegmentedControlDemo() {
           <T size={14} weight={500}>Launch calendar</T>
           <SegmentedControl options={[{ label: "Day" }, { label: "Week" }, { label: "Month" }]} initial={1} onChange={(i) => view.set(i)} label="Calendar view" />
         </Row>
-        <Row gap={8} align="center">
-          <Icon name="calendar" size={13} tone="muted" />
-          <Text style={textStyle(12.5, 500)}>{VIEW_COPY[view()].title}</Text>
-          <View style={{ flex: 1 }} />
-          <Text style={textStyle(11, 400, "muted")}>{VIEW_COPY[view()].meta}</Text>
-        </Row>
-        <Row gap={4}>
-          {[0, 1, 2, 3, 4, 5, 6].map((d) => (
+        <Each of={[view()]}>
+          {() => (
+            <Reveal>
+              <Col gap={12}>
+                <Row gap={8} align="center">
+                  <Icon name="calendar" size={13} tone="muted" />
+                  <Text style={textStyle(12.5, 500)}>{VIEW_COPY[view()].title}</Text>
+                  <View style={{ flex: 1 }} />
+                  <Text style={textStyle(11, 400, "muted")}>{VIEW_COPY[view()].meta}</Text>
+                </Row>
+                <Row gap={4}>
+                  {[0, 1, 2, 3, 4, 5, 6].map((d) => (
             <View
               style={{
                 flex: 1,
@@ -1332,8 +1370,12 @@ export function SegmentedControlDemo() {
             >
               <Text style={textStyle(9.5, 400, "fg", { color: view() === 0 && d === 1 ? ui().c.onAccent : ui().c.muted })}>{WEEKDAYS[(d + 1) % 7]}</Text>
             </View>
-          ))}
-        </Row>
+                  ))}
+                </Row>
+              </Col>
+            </Reveal>
+          )}
+        </Each>
       </Col>
     </Panel>
   );
@@ -1357,16 +1399,22 @@ export function SegmentedControlCountsDemo() {
             label="Inbox filter"
           />
         </Row>
-        <Row gap={8} align="center">
-          <View style={{ width: 6, height: 6, borderRadius: 999, backgroundColor: inbox() === 2 ? ui().c.badMark : ui().c.okMark }} />
-          <Col gap={1} style={{ flex: 1 }}>
-            <Text style={textStyle(12.5, 500)}>{copy[inbox()].title}</Text>
-            <Text style={textStyle(11, 400, "muted")}>{copy[inbox()].meta}</Text>
-          </Col>
-          <Text style={textStyle(22, 600, "fg", { color: inbox() === 2 ? ui().c.bad : ui().c.fg, letterSpacing: -0.6, fontVariant: ["tabular-nums"] })}>
-            {[12, 4, 2][inbox()]}
-          </Text>
-        </Row>
+        <Each of={[inbox()]}>
+          {() => (
+            <Reveal>
+              <Row gap={8} align="center">
+                <View style={{ width: 6, height: 6, borderRadius: 999, backgroundColor: inbox() === 2 ? ui().c.badMark : ui().c.okMark }} />
+                <Col gap={1} style={{ flex: 1 }}>
+                  <Text style={textStyle(12.5, 500)}>{copy[inbox()].title}</Text>
+                  <Text style={textStyle(11, 400, "muted")}>{copy[inbox()].meta}</Text>
+                </Col>
+                <Text style={textStyle(22, 600, "fg", { color: inbox() === 2 ? ui().c.bad : ui().c.fg, letterSpacing: -0.6, fontVariant: ["tabular-nums"] })}>
+                  {[12, 4, 2][inbox()]}
+                </Text>
+              </Row>
+            </Reveal>
+          )}
+        </Each>
       </Col>
     </Panel>
   );
@@ -1467,6 +1515,7 @@ export function EventCalendar(props: EventCalendarProps) {
     return id == null ? null : events().find((e) => e.id === id) ?? null;
   });
   const gridHeight = CAL_HOURS.length * CAL_ROW;
+  const nowTop = Math.max(0, Math.min(gridHeight - 2, (CAL_NOW - CAL_START) * CAL_ROW));
 
   return (
     <Panel pad={0} style={{ width: "100%", maxWidth: 420, position: "relative", overflow: "hidden" }}>
@@ -1553,45 +1602,50 @@ export function EventCalendar(props: EventCalendarProps) {
               <View style={{ position: "absolute", left: 0, right: 0, top: i * CAL_ROW, height: 1, backgroundColor: withAlpha(ui().c.line, 0.7) }} />
             ))}
 
-            {events().filter((e) => e.day === d).map((e) => {
-              const pair = tonePair(e.tone);
-              const top = (e.start - CAL_START) * CAL_ROW;
-              const height = Math.max(22, (e.end - e.start) * CAL_ROW - 3);
-              const isSelected = selectedEvent() === e.id;
-              return (
-                <View
-                  role="button"
-                  focusable
-                  accessibilityLabel={`${e.title}, ${clockHour(e.start)} to ${clockHour(e.end)}`}
-                  onPress={() => selectedEvent.set(isSelected ? null : e.id)}
-                  style={{
-                    position: "absolute",
-                    left: 3,
-                    right: 3,
-                    top,
-                    height,
-                    borderRadius: ui().r.sm,
-                    paddingHorizontal: 5,
-                    paddingVertical: 3,
-                    backgroundColor: pair.bg,
-                    boxShadow: isSelected ? `inset 0 0 0 1px ${withAlpha(pair.fg, 0.55)}` : undefined,
-                    cursor: "pointer",
-                    overflow: "hidden",
-                    zIndex: isSelected ? 4 : 1,
-                    transitionProperty: "box-shadow",
-                    transitionDuration: ui().motion.fast,
-                    transitionTimingFunction: ui().motion.ease,
-                  }}
-                  hoverStyle={{ boxShadow: `inset 0 0 0 1px ${withAlpha(pair.fg, 0.3)}` }}
-                >
-                  <T size={9.5} weight={500} color={pair.fg} numberOfLines={height > 34 ? 2 : 1} style={{ lineHeight: 12 }}>{e.title}</T>
-                  {height > 34 ? <T size={8.5} color={pair.fg} style={{ opacity: 0.75, lineHeight: 10 }} numberOfLines={1}>{clockHour(e.start)}</T> : null}
-                </View>
-              );
-            })}
+            <Each of={events().filter((e) => e.day === d)} key={(e) => e.id}>
+              {(event) => {
+                const from = Math.max(CAL_START, event().start);
+                const to = Math.min(CAL_START + CAL_HOURS.length, event().end);
+                if (to <= from) return <View />;
+                const pair = tonePair(event().tone);
+                const top = (from - CAL_START) * CAL_ROW;
+                const height = Math.max(22, (to - from) * CAL_ROW - 3);
+                const isSelected = () => selectedEvent() === event().id;
+                return (
+                  <View
+                    role="button"
+                    focusable
+                    accessibilityLabel={`${event().title}, ${clockHour(event().start)} to ${clockHour(event().end)}`}
+                    onPress={() => selectedEvent.set(isSelected() ? null : event().id)}
+                    style={{
+                      position: "absolute",
+                      left: 3,
+                      right: 3,
+                      top,
+                      height,
+                      borderRadius: ui().r.sm,
+                      paddingHorizontal: 5,
+                      paddingVertical: 3,
+                      backgroundColor: pair.bg,
+                      boxShadow: isSelected() ? `inset 0 0 0 1px ${withAlpha(pair.fg, 0.55)}` : undefined,
+                      cursor: "pointer",
+                      overflow: "hidden",
+                      zIndex: isSelected() ? 4 : 1,
+                      transitionProperty: "box-shadow",
+                      transitionDuration: ui().motion.fast,
+                      transitionTimingFunction: ui().motion.ease,
+                    }}
+                    hoverStyle={{ boxShadow: `inset 0 0 0 1px ${withAlpha(pair.fg, 0.3)}` }}
+                  >
+                    <T size={9.5} weight={500} color={pair.fg} numberOfLines={height > 34 ? 2 : 1} style={{ lineHeight: 12 }}>{event().title}</T>
+                    {height > 34 ? <T size={8.5} color={pair.fg} style={{ opacity: 0.75, lineHeight: 10 }} numberOfLines={1}>{clockHour(event().start)}</T> : null}
+                  </View>
+                );
+              }}
+            </Each>
 
             {d === CAL_TODAY ? (
-              <View style={{ position: "absolute", left: 0, right: 0, top: (CAL_NOW - CAL_START) * CAL_ROW, height: 2, marginTop: -1, backgroundColor: ui().c.badMark, zIndex: 3 }}>
+              <View style={{ position: "absolute", left: 0, right: 0, top: nowTop, height: 2, marginTop: -1, backgroundColor: ui().c.badMark, zIndex: 3 }}>
                 <View style={{ position: "absolute", left: -3, top: -3, width: 8, height: 8, borderRadius: 999, backgroundColor: ui().c.badMark }} />
               </View>
             ) : null}
@@ -1719,7 +1773,7 @@ export function MeetingCard(props: MeetingCardProps) {
   });
 
   const windowStart = 10;
-  const windowSpan = 2;
+  const windowSpan = 1.75;
   const pct = (hour: number) => Math.max(0, Math.min(100, ((hour - windowStart) / windowSpan) * 100));
   const startHour = 10.5;
   const endHour = 11.25;
