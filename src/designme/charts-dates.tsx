@@ -17,6 +17,7 @@ import {
   Chip,
   Col,
   Field,
+  Fold,
   Icon,
   IconButton,
   Panel,
@@ -28,6 +29,7 @@ import {
   T,
   Tag,
   toneColor,
+  type IconName,
   type Tone,
 } from "../primitives";
 import { ui } from "../theme";
@@ -94,9 +96,10 @@ function useTween(target: () => number, duration = 700) {
 }
 
 /** A 0 to 1 draw-in progress for a canvas or a bar. */
-function useReveal(duration = 650, delay = 0) {
+function useReveal(duration = 650, delay = 0, trigger?: () => unknown) {
   const progress = signal(0);
   effect(() => {
+    trigger?.();
     if (reduceMotion()) {
       progress.set(1);
       return;
@@ -116,7 +119,7 @@ function useReveal(duration = 650, delay = 0) {
 
 /* ================================================================ Line chart */
 
-type RangeKey = "7d" | "30d" | "90d";
+type DefaultRangeKey = "7d" | "30d" | "90d";
 
 interface ChartSeriesDef {
   key: "current" | "previous";
@@ -130,7 +133,16 @@ interface ChartData {
   previous: number[];
 }
 
-const RANGE_DEFS: { key: RangeKey; label: string }[] = [
+/** One selectable period of the chart: its switch label, axis labels and both series. */
+export interface LineChartRange {
+  key: string;
+  label: string;
+  labels: string[];
+  current: number[];
+  previous: number[];
+}
+
+const RANGE_DEFS: { key: DefaultRangeKey; label: string }[] = [
   { key: "7d", label: "7d" },
   { key: "30d", label: "30d" },
   { key: "90d", label: "90d" },
@@ -149,7 +161,7 @@ function wave(count: number, base: number, amplitude: number, phase: number): nu
   return out;
 }
 
-function buildChartData(key: RangeKey): ChartData {
+function buildChartData(key: DefaultRangeKey): ChartData {
   const count = key === "7d" ? 7 : 30;
   const step = key === "90d" ? 3 : 1;
   const labels: string[] = [];
@@ -166,11 +178,13 @@ function buildChartData(key: RangeKey): ChartData {
   };
 }
 
-const CHART_DATA: Record<RangeKey, ChartData> = {
+const CHART_DATA: Record<DefaultRangeKey, ChartData> = {
   "7d": buildChartData("7d"),
   "30d": buildChartData("30d"),
   "90d": buildChartData("90d"),
 };
+
+const DEFAULT_RANGES: LineChartRange[] = RANGE_DEFS.map((r) => ({ ...r, ...CHART_DATA[r.key] }));
 
 function niceTop(max: number): number {
   const rough = Math.max(10, max * 1.08);
@@ -180,16 +194,22 @@ function niceTop(max: number): number {
   return step * magnitude;
 }
 
-function chartSeries(): ChartSeriesDef[] {
+function chartSeries(labels: { current: string; previous: string }): ChartSeriesDef[] {
   return [
-    { key: "current", label: "This period", color: () => ui().c.c1 },
-    { key: "previous", label: "Previous", color: () => ui().c.c2 },
+    { key: "current", label: labels.current, color: () => ui().c.c1 },
+    { key: "previous", label: labels.previous, color: () => ui().c.c2 },
   ];
 }
 
 export interface LineChartProps {
   title?: string;
+  subtitle?: string;
   height?: number;
+  ranges?: LineChartRange[];
+  initialRange?: string;
+  currentLabel?: string;
+  previousLabel?: string;
+  onRangeChange?: (range: LineChartRange) => void;
 }
 
 /** One metric over a period against the one before: a filled line, a dotted comparison, a range
@@ -197,7 +217,8 @@ export interface LineChartProps {
 export function LineChart(props: LineChartProps) {
   const title = props.title ?? "Active editors";
   const chartHeight = props.height ?? 170;
-  const range = signal<RangeKey>("30d");
+  const ranges = props.ranges ?? DEFAULT_RANGES;
+  const range = signal(props.initialRange ?? "30d");
   const visible = signal<("current" | "previous")[]>(["current", "previous"]);
   const hover = signal<number | null>(null);
   const pinned = signal(false);
@@ -222,12 +243,15 @@ export function LineChart(props: LineChartProps) {
     return () => cancelAnimationFrame(frame);
   });
 
-  const data = () => CHART_DATA[range()] ?? CHART_DATA["30d"];
+  const activeRange = () => ranges.find((r) => r.key === range()) ?? ranges[0] ?? DEFAULT_RANGES[1];
+  const data = () => activeRange();
+  const series = () => chartSeries({ current: props.currentLabel ?? "This period", previous: props.previousLabel ?? "Previous" });
   const subtitle = computed(() => {
-    const r = range();
-    const chart = CHART_DATA[r] ?? CHART_DATA["30d"];
+    if (props.subtitle != null) return props.subtitle;
+    const chart = data();
     const last = chart.current[chart.current.length - 1] ?? 0;
-    return `${r === "7d" ? "Last 7 days" : r === "30d" ? "Last 30 days" : "Last 90 days"} · ${last.toLocaleString("en-US")} today`;
+    const span = chart.key === "7d" ? "Last 7 days" : chart.key === "30d" ? "Last 30 days" : chart.key === "90d" ? "Last 90 days" : `Last ${chart.label}`;
+    return `${span} · ${last.toLocaleString("en-US")} today`;
   });
   const on = (key: "current" | "previous") => () => visible().includes(key);
   const toggle = (key: "current" | "previous") => {
@@ -243,7 +267,7 @@ export function LineChart(props: LineChartProps) {
   const valuesFor = (series: ChartSeriesDef, d = data()) => (series.key === "current" ? d.current : d.previous);
   const topScale = () => {
     const d = data();
-    const shown = chartSeries().filter((s) => visible().includes(s.key));
+    const shown = series().filter((s) => visible().includes(s.key));
     const values = shown.flatMap((s) => valuesFor(s, d));
     const max = values.length ? Math.max(...values) : 0;
     return niceTop(max);
@@ -268,7 +292,7 @@ export function LineChart(props: LineChartProps) {
     const plotH = chartHeight - padT - padB;
     const top = topScale();
     const x = padL + (at / (n - 1)) * plotW;
-    const shown = chartSeries().filter((s) => visible().includes(s.key));
+    const shown = series().filter((s) => visible().includes(s.key));
     const tallest = shown.reduce((m, s) => Math.max(m, valuesFor(s, d)[at] ?? 0), 0);
     const y = padT + plotH * (1 - tallest / top);
     const tipW = 148;
@@ -291,8 +315,8 @@ export function LineChart(props: LineChartProps) {
           <Text style={textStyle(11.5, 400, "muted")}>{subtitle()}</Text>
         </Col>
         <Row gap={2}>
-          {RANGE_DEFS.map((r) => (
-            <Chip size="sm" active={range() === r.key} onPress={() => range.set(r.key)}>{r.label}</Chip>
+          {ranges.map((r) => (
+            <Chip size="sm" active={range() === r.key} onPress={() => { range.set(r.key); props.onRangeChange?.(r); }}>{r.label}</Chip>
           ))}
         </Row>
       </Row>
@@ -326,7 +350,7 @@ export function LineChart(props: LineChartProps) {
             if (W <= 0 || H <= 0) return;
             const plotW = Math.max(1, W - padL - padR);
             const plotH = Math.max(1, H - padT - padB);
-            const shown = chartSeries().filter((s) => visible().includes(s.key));
+            const shown = series().filter((s) => visible().includes(s.key));
             const top = topScale();
             const xAt = (index: number) => padL + (index / Math.max(1, n - 1)) * plotW;
             const yAt = (value: number) => padT + plotH * (1 - value / top);
@@ -475,7 +499,7 @@ export function LineChart(props: LineChartProps) {
             const at = Math.min(hover() ?? 0, data().labels.length - 1);
             const d = data();
             const cfg = tooltip();
-            const shown = chartSeries().filter((s) => visible().includes(s.key));
+            const shown = series().filter((s) => visible().includes(s.key));
             return (
               <View
                 style={{
@@ -509,13 +533,19 @@ export function LineChart(props: LineChartProps) {
       </View>
 
       <Row gap={14} style={{ marginTop: 8 }} wrap>
-        {chartSeries().map((s) => (
+        {series().map((s) => (
           <Row
             gap={5}
             role="button"
             focusable
             onPress={() => toggle(s.key)}
-            style={{ opacity: on(s.key)() ? 1 : 0.42, cursor: "pointer" }}
+            style={{
+              opacity: on(s.key)() ? 1 : 0.42,
+              cursor: "pointer",
+              transitionProperty: "opacity",
+              transitionDuration: ui().motion.fast,
+              transitionTimingFunction: ui().motion.ease,
+            }}
           >
             <View
               style={{
@@ -523,6 +553,9 @@ export function LineChart(props: LineChartProps) {
                 height: 2,
                 borderRadius: 1,
                 backgroundColor: on(s.key)() ? s.color() : ui().c.faint,
+                transitionProperty: "background-color",
+                transitionDuration: ui().motion.fast,
+                transitionTimingFunction: ui().motion.ease,
               }}
             />
             <T size={11.5} tone="fg2">{s.label}</T>
@@ -555,6 +588,15 @@ export interface HealthScoreProps {
   name?: string;
   segment?: string;
   period?: string;
+  score?: number;
+  previousScore?: number;
+  factors?: HealthFactor[];
+  initialOpen?: string | null;
+  updatedLabel?: string;
+  nudgeLabel?: string;
+  nudgeScore?: number;
+  onNudge?: () => void;
+  onOpenChange?: (key: string | null) => void;
 }
 
 const HEALTH_FACTORS: HealthFactor[] = [
@@ -633,13 +675,16 @@ export function HealthScore(props: HealthScoreProps) {
   const name = props.name ?? "Northwind";
   const segment = props.segment ?? "Mid-market, Asia Pacific";
   const period = props.period ?? "30 days";
-  const score = signal(74);
-  const previous = signal(79);
-  const factors = signal<HealthFactor[]>(HEALTH_FACTORS.map((f) => ({ ...f, detail: [...f.detail] })));
-  const opened = signal<string | null>("billing");
+  const baseScore = props.score ?? 74;
+  const score = signal(baseScore);
+  const previous = signal(props.previousScore ?? 79);
+  const factors = signal<HealthFactor[]>((props.factors ?? HEALTH_FACTORS).map((f) => ({ ...f, detail: [...f.detail] })));
+  const opened = signal<string | null>(props.initialOpen === undefined ? "billing" : props.initialOpen);
   const busy = signal(false);
   const done = signal(false);
   const gauge = useTween(() => score(), 900);
+  const shownScore = () => (reduceMotion() ? score() : Math.round(gauge()));
+  const nudgeScore = props.nudgeScore ?? Math.min(100, baseScore + 8);
   const band = () => (score() >= 70 ? "Healthy" : score() >= 50 ? "Watch" : "At risk");
   const bandStatus = (): HealthStatus => (score() >= 70 ? "ok" : score() >= 50 ? "warn" : "bad");
   const onTrack = () => factors().filter((f) => f.status === "ok").length;
@@ -654,9 +699,11 @@ export function HealthScore(props: HealthScoreProps) {
     const id = setTimeout(() => {
       busy.set(false);
       done.set(true);
-      score.set(82);
-      previous.set(79);
-      factors.update((list) => list.map((f) => (f.key === "billing" ? { ...f, status: "ok", value: "0", unit: "late", summary: "no invoices late", points: 26, detail: ["Invoice #2041 was nudged and paid.", "Nothing else is outstanding."] } : f)));
+      score.set(nudgeScore);
+      previous.set(props.previousScore ?? 79);
+      if (props.factors == null) {
+        factors.update((list) => list.map((f) => (f.key === "billing" ? { ...f, status: "ok", value: "0", unit: "late", summary: "no invoices late", points: 26, detail: ["Invoice #2041 was nudged and paid.", "Nothing else is outstanding."] } : f)));
+      }
     }, 900);
     return () => clearTimeout(id);
   });
@@ -675,7 +722,7 @@ export function HealthScore(props: HealthScoreProps) {
               <HealthRing value={() => gauge()} color={() => statusColor(bandStatus())} size={78} />
             </View>
             <Col gap={0} align="center">
-              <Text style={{ fontFamily: ui().sans, fontSize: 20, fontWeight: 600, lineHeight: 22, letterSpacing: -0.5, color: ui().c.fg }}>{String(score())}</Text>
+              <Text style={{ fontFamily: ui().sans, fontSize: 20, fontWeight: 600, lineHeight: 22, letterSpacing: -0.5, color: ui().c.fg }}>{String(shownScore())}</Text>
               <T size={8.5} tone="muted">of 100</T>
             </Col>
           </View>
@@ -690,7 +737,7 @@ export function HealthScore(props: HealthScoreProps) {
               </Row>
             </Row>
             <Text style={textStyle(11.5, 400, "muted")}>{trackText()}</Text>
-            <T size={11} tone="faint">Updated this morning</T>
+            <T size={11} tone="faint">{props.updatedLabel ?? "Updated this morning"}</T>
           </Col>
         </Row>
 
@@ -702,7 +749,11 @@ export function HealthScore(props: HealthScoreProps) {
                   <Row
                     role="button"
                     focusable
-                    onPress={() => opened.set(opened() === f().key ? null : f().key)}
+                    onPress={() => {
+                      const next = opened() === f().key ? null : f().key;
+                      opened.set(next);
+                      props.onOpenChange?.(next);
+                    }}
                     gap={8}
                     style={{
                       minHeight: 44,
@@ -717,7 +768,17 @@ export function HealthScore(props: HealthScoreProps) {
                     }}
                     hoverStyle={{ backgroundColor: ui().c.wash }}
                   >
-                    <View style={{ width: 8, height: 8, borderRadius: 999, backgroundColor: statusColor(f().status) }} />
+                    <View
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: 999,
+                        backgroundColor: statusColor(f().status),
+                        transitionProperty: "background-color",
+                        transitionDuration: ui().motion.fast,
+                        transitionTimingFunction: ui().motion.ease,
+                      }}
+                    />
                     <T size={12.5} tone={opened() === f().key ? "fg" : "fg2"} style={{ flex: 1 }}>{f().label}</T>
                     {weakest()?.key === f().key ? <Tag>Weakest</Tag> : null}
                     <Row gap={4} align="baseline">
@@ -735,20 +796,18 @@ export function HealthScore(props: HealthScoreProps) {
                       <Icon name="chevron-down" size={12} tone="muted" />
                     </View>
                   </Row>
-                  <If when={opened() === f().key}>
-                    <Reveal>
-                      <Col gap={4} style={{ paddingLeft: 16, paddingBottom: 10, paddingRight: 4 }}>
-                        <Each of={f().detail}>
-                          {(line) => <Text style={textStyle(11.5, 400, "fg2", { lineHeight: 17 })}>{line()}</Text>}
-                        </Each>
-                        <Row gap={6} style={{ marginTop: 2 }}>
-                          <Text style={textStyle(10.5, 400, "muted", { fontVariant: ["tabular-nums"] })}>{`${f().points} of ${f().max} points`}</Text>
-                          <View style={{ width: 3, height: 3, borderRadius: 999, backgroundColor: ui().c.faint }} />
-                          <Text style={textStyle(10.5, 400, "muted")}>{f().status === "ok" ? "On track" : f().status === "warn" ? "Watch" : "At risk"}</Text>
-                        </Row>
-                      </Col>
-                    </Reveal>
-                  </If>
+                  <Fold open={opened() === f().key}>
+                    <Col gap={4} style={{ paddingLeft: 16, paddingBottom: 10, paddingRight: 4 }}>
+                      <Each of={f().detail}>
+                        {(line) => <Text style={textStyle(11.5, 400, "fg2", { lineHeight: 17 })}>{line()}</Text>}
+                      </Each>
+                      <Row gap={6} style={{ marginTop: 2 }}>
+                        <Text style={textStyle(10.5, 400, "muted", { fontVariant: ["tabular-nums"] })}>{`${f().points} of ${f().max} points`}</Text>
+                        <View style={{ width: 3, height: 3, borderRadius: 999, backgroundColor: ui().c.faint }} />
+                        <Text style={textStyle(10.5, 400, "muted")}>{f().status === "ok" ? "On track" : f().status === "warn" ? "Watch" : "At risk"}</Text>
+                      </Row>
+                    </Col>
+                  </Fold>
                 </Col>
               );
             }}
@@ -765,8 +824,8 @@ export function HealthScore(props: HealthScoreProps) {
             </Text>
           </View>
           <If when={done()} else={
-            <Pill size="sm" variant="primary" disabled={busy()} onPress={() => busy.set(true)} icon="spark">
-              {busy() ? "Sending…" : "Send nudge"}
+            <Pill size="sm" variant="primary" disabled={busy()} onPress={() => { busy.set(true); props.onNudge?.(); }} icon="spark">
+              {busy() ? "Sending…" : props.nudgeLabel ?? "Send nudge"}
             </Pill>
           }>
             <Row gap={4} style={{ height: 24, paddingHorizontal: 8, borderRadius: ui().r.tag, backgroundColor: ui().c.okBg, alignItems: "center" }}>
@@ -782,17 +841,31 @@ export function HealthScore(props: HealthScoreProps) {
 
 /* ================================================================ Stat cards */
 
-interface StatDef {
+export interface StatMetric {
   label: string;
   value: number;
-  suffix?: string;
   delta: number;
   points: number[];
-  color: () => string;
-  icon: "activity" | "clock" | "check-circle";
+  suffix?: string;
+  color?: () => string;
+  icon?: IconName;
 }
 
-function statDefs(): StatDef[] {
+export interface StatCardsProps {
+  title?: string;
+  period?: string;
+  stats?: StatMetric[];
+  initialSelected?: number;
+  onSelect?: (index: number, stat: StatMetric) => void;
+}
+
+const STAT_ICONS: IconName[] = ["activity", "clock", "check-circle"];
+
+function statColor(stat: StatMetric, index: number): string {
+  return stat.color ? stat.color() : [ui().c.c1, ui().c.c2, ui().c.c3][index % 3];
+}
+
+function statDefs(): StatMetric[] {
   return [
     { label: "Agent runs", value: 1284, delta: 12.4, points: [42, 48, 44, 55, 52, 63, 59, 68, 72, 70, 81, 88], color: () => ui().c.c1, icon: "activity" },
     { label: "Hours saved", value: 342, delta: 8.1, points: [24, 28, 26, 31, 30, 34, 32, 37, 39, 38, 42, 46], color: () => ui().c.c2, icon: "clock" },
@@ -860,9 +933,11 @@ function Sparkline(props: { points: number[]; color: () => string; progress: () 
   );
 }
 
-function StatTile(props: { stat: StatDef; index: number; selected: () => boolean; onPress: () => void }) {
-  const reveal = useReveal(700, staggerDelay(props.index));
+function StatTile(props: { stat: StatMetric; index: number; selected: () => boolean; onPress: () => void }) {
+  const selectionKey = computed(() => (props.selected() ? props.index : -1));
+  const reveal = useReveal(700, staggerDelay(props.index), selectionKey);
   const good = props.stat.delta >= 0;
+  const icon = props.stat.icon ?? STAT_ICONS[props.index % STAT_ICONS.length];
   const display = props.stat.suffix ? `${props.stat.value}${props.stat.suffix}` : props.stat.value.toLocaleString("en-US");
   return (
     <View
@@ -887,7 +962,7 @@ function StatTile(props: { stat: StatDef; index: number; selected: () => boolean
       hoverStyle={{ backgroundColor: ui().c.wash }}
     >
       <Row gap={5} align="center">
-        <Icon name={props.stat.icon} size={11} tone="muted" />
+        <Icon name={icon} size={11} tone="muted" />
         <T size={10.5} tone="muted" numberOfLines={1}>{props.stat.label}</T>
       </Row>
       <Row gap={5} align="baseline" style={{ marginTop: 5 }}>
@@ -900,35 +975,48 @@ function StatTile(props: { stat: StatDef; index: number; selected: () => boolean
         </T>
       </Row>
       <View style={{ marginTop: 6, marginHorizontal: -2 }}>
-        <Sparkline points={props.stat.points} color={props.stat.color} progress={() => reveal()} />
+        <Sparkline points={props.stat.points} color={() => statColor(props.stat, props.index)} progress={() => reveal()} />
       </View>
     </View>
   );
 }
 
 /** Headline numbers with their change and a sparkline; pick a card for its detail. */
-export function StatCards() {
-  const stats = statDefs();
-  const selected = signal(0);
+export function StatCards(props: StatCardsProps = {}) {
+  const stats = props.stats ?? statDefs();
+  const selected = signal(Math.max(0, Math.min(stats.length - 1, props.initialSelected ?? 0)));
   return (
     <Col gap={10} style={{ width: "100%", maxWidth: 400 }}>
       <Row justify="space-between" align="center">
-        <T size={14} weight={500}>Workspace</T>
-        <T size={11} tone="muted">Last 30 days</T>
+        <T size={14} weight={500}>{props.title ?? "Workspace"}</T>
+        <T size={11} tone="muted">{props.period ?? "Last 30 days"}</T>
       </Row>
       <Row gap={8} align="stretch">
         {stats.map((stat, i) => (
           <Reveal delay={staggerDelay(i)} style={{ flex: 1, minWidth: 0 }}>
-            <StatTile stat={stat} index={i} selected={() => selected() === i} onPress={() => selected.set(i)} />
+            <StatTile
+              stat={stat}
+              index={i}
+              selected={() => selected() === i}
+              onPress={() => { selected.set(i); props.onSelect?.(i, stat); }}
+            />
           </Reveal>
         ))}
       </Row>
-      <Row gap={7} align="center" style={{ paddingHorizontal: 2 }}>
-        <View style={{ width: 6, height: 6, borderRadius: 999, backgroundColor: stats[selected()].color() }} />
-        <Text style={textStyle(11, 400, "muted")}>
-          {`${stats[selected()].label} · ${stats[selected()].value.toLocaleString("en-US")}${stats[selected()].suffix ?? ""} · ${stats[selected()].delta >= 0 ? "up" : "down"} ${Math.abs(stats[selected()].delta)}% against the period before`}
-        </Text>
-      </Row>
+      {stats.length > 0 ? (
+        <Each of={[selected()]}>
+          {() => (
+            <Reveal>
+              <Row gap={7} align="center" style={{ paddingHorizontal: 2 }}>
+                <View style={{ width: 6, height: 6, borderRadius: 999, backgroundColor: statColor(stats[selected()], selected()) }} />
+                <Text style={textStyle(11, 400, "muted")}>
+                  {`${stats[selected()].label} · ${stats[selected()].value.toLocaleString("en-US")}${stats[selected()].suffix ?? ""} · ${stats[selected()].delta >= 0 ? "up" : "down"} ${Math.abs(stats[selected()].delta)}% against the period before`}
+                </Text>
+              </Row>
+            </Reveal>
+          )}
+        </Each>
+      ) : null}
     </Col>
   );
 }
@@ -992,20 +1080,43 @@ function daysBetween(start: number, end: number): number {
   return Math.abs(Math.round((new Date(b.y, b.m, b.d).getTime() - new Date(a.y, a.m, a.d).getTime()) / 86400000)) + 1;
 }
 
+export interface DatePickerValue {
+  y: number;
+  m: number;
+  d: number;
+}
+
+export interface DatePickerRange {
+  start: DatePickerValue | null;
+  end: DatePickerValue | null;
+  time: string;
+}
+
 export interface DatePickerProps {
   initialMonth?: { y: number; m: number };
+  initialStart?: DatePickerValue | null;
+  initialEnd?: DatePickerValue | null;
+  initialTime?: string;
+  initialOpen?: boolean;
+  onChange?: (range: DatePickerRange) => void;
+  onApply?: (range: DatePickerRange) => void;
 }
 
 /** A date field that opens a month grid; pick the start and the end, set a time, and apply. */
-export function DatePicker(props?: DatePickerProps) {
-  const initial = props?.initialMonth ?? { y: TODAY_Y, m: TODAY_M };
+export function DatePicker(props: DatePickerProps = {}) {
+  const defaultStart = { y: TODAY_Y, m: TODAY_M, d: 7 };
+  const startSeed = props.initialStart === undefined ? defaultStart : props.initialStart;
+  const endSeed = props.initialEnd === undefined
+    ? props.initialStart === undefined ? { y: TODAY_Y, m: TODAY_M, d: 11 } : null
+    : props.initialEnd;
+  const initial = props.initialMonth ?? (startSeed ? { y: startSeed.y, m: startSeed.m } : { y: TODAY_Y, m: TODAY_M });
   const view = signal({ y: initial.y, m: initial.m });
   const dir = signal(1);
-  const start = signal<number | null>(dayKey(TODAY_Y, TODAY_M, 7));
-  const end = signal<number | null>(dayKey(TODAY_Y, TODAY_M, 11));
+  const start = signal<number | null>(startSeed ? dayKey(startSeed.y, startSeed.m, startSeed.d) : null);
+  const end = signal<number | null>(endSeed ? dayKey(endSeed.y, endSeed.m, endSeed.d) : null);
   const hovered = signal<number | null>(null);
-  const open = signal(true);
-  const time = signal("10:00 AM");
+  const open = signal(props.initialOpen ?? true);
+  const time = signal(props.initialTime ?? "10:00 AM");
   const applied = signal(false);
 
   const cells = () => monthCells(view().y, view().m);
@@ -1018,6 +1129,11 @@ export function DatePicker(props?: DatePickerProps) {
   });
   const monthLabel = computed(() => `${MONTHS_LONG[view().m]} ${view().y}`);
   const monthShort = computed(() => `${MONTHS[view().m]} ${view().y}`);
+  const rangeValue = (): DatePickerRange => ({
+    start: start() == null ? null : partsOf(start()!),
+    end: end() == null ? null : partsOf(end()!),
+    time: time(),
+  });
   const bounds = () => {
     const a = start();
     if (a == null) return null;
@@ -1043,14 +1159,13 @@ export function DatePicker(props?: DatePickerProps) {
     if (a == null || b != null) {
       start.set(key);
       end.set(null);
-      return;
-    }
-    if (key < a) {
+    } else if (key < a) {
       start.set(key);
       end.set(a);
     } else {
       end.set(key);
     }
+    props.onChange?.(rangeValue());
   };
 
   const gridMotion = createMotion({ initial: { opacity: 0 } });
@@ -1097,8 +1212,8 @@ export function DatePicker(props?: DatePickerProps) {
         <Icon name={open() ? "chevron-up" : "chevron-down"} size={12} tone="muted" />
       </Row>
 
-      <If when={open()}>
-        <Panel pad={0} elevation="pop" style={{ position: "absolute", top: 48, left: 0, right: 0, zIndex: 40 }}>
+      <Fold open={open()} style={{ position: "absolute", top: 48, left: 0, right: 0, zIndex: 40, borderRadius: ui().r.card, boxShadow: ui().shadow.pop }}>
+        <Panel pad={0} elevation="none" radius={ui().r.card} style={{ zIndex: 40 }}>
           <View style={{ padding: 14 }}>
             <Row justify="space-between" align="center" style={{ marginBottom: 6 }}>
               <IconButton icon="chevron-left" size={26} label="Previous month" onPress={() => go(-1)} />
@@ -1159,6 +1274,9 @@ export function DatePicker(props?: DatePickerProps) {
                           style={textStyle(12.5, endpoint() ? 500 : 400, "fg", {
                             color: endpoint() ? ui().c.onAccent : cell().inMonth ? ui().c.fg : ui().c.muted,
                             fontVariant: ["tabular-nums"],
+                            transitionProperty: "color",
+                            transitionDuration: ui().motion.fast,
+                            transitionTimingFunction: ui().motion.ease,
                           })}
                         >
                           {cell().day}
@@ -1183,7 +1301,7 @@ export function DatePicker(props?: DatePickerProps) {
               <View style={{ flex: 1 }}>
                 <Field
                   value={time()}
-                  onChange={time.set}
+                  onChange={(value) => { time.set(value); props.onChange?.(rangeValue()); }}
                   icon="clock"
                   placeholder="10:00 AM"
                   accessibilityLabel="Start time"
@@ -1192,14 +1310,14 @@ export function DatePicker(props?: DatePickerProps) {
                 />
               </View>
               <If when={applied()} else={
-                <Pill size="sm" variant="primary" onPress={() => applied.set(true)}>Apply</Pill>
+                <Pill size="sm" variant="primary" onPress={() => { applied.set(true); props.onApply?.(rangeValue()); }}>Apply</Pill>
               }>
                 <Pill size="sm" variant="soft" icon="check">Applied</Pill>
               </If>
             </Row>
           </View>
         </Panel>
-      </If>
+      </Fold>
       </View>
     </Col>
   );
@@ -1213,14 +1331,17 @@ export interface SegmentOption {
 }
 
 export interface SegmentedControlProps {
-  options: SegmentOption[];
+  options?: SegmentOption[];
   initial?: number;
   label?: string;
   onChange?: (index: number) => void;
 }
 
+const DEFAULT_SEGMENTS: SegmentOption[] = [{ label: "Day" }, { label: "Week" }, { label: "Month" }];
+
 /** One choice from a few views, with a knob that slides to the picked one. */
 export function SegmentedControl(props: SegmentedControlProps) {
+  const options = props.options ?? DEFAULT_SEGMENTS;
   const current = signal(props.initial ?? 0);
   const widths = signal<number[]>([]);
   const placed = signal(false);
@@ -1231,7 +1352,7 @@ export function SegmentedControl(props: SegmentedControlProps) {
   effect(() => {
     const list = widths();
     const index = current();
-    if (list.length !== props.options.length || list.some((w) => !w)) return;
+    if (list.length !== options.length || list.some((w) => !w)) return;
     const target = list.slice(0, index).reduce((sum, w) => sum + w, 0);
     if (first) {
       first = false;
@@ -1273,7 +1394,7 @@ export function SegmentedControl(props: SegmentedControlProps) {
           }}
         />
       </If>
-      {props.options.map((option, i) => (
+      {options.map((option, i) => (
         <View
           role="tab"
           focusable
@@ -1302,7 +1423,13 @@ export function SegmentedControl(props: SegmentedControlProps) {
             cursor: "pointer",
           }}
         >
-          <Text style={textStyle(13, current() === i ? 500 : 400, current() === i ? "fg" : "fg2")}>
+          <Text
+            style={textStyle(13, current() === i ? 500 : 400, current() === i ? "fg" : "fg2", {
+              transitionProperty: "color",
+              transitionDuration: ui().motion.fast,
+              transitionTimingFunction: ui().motion.ease,
+            })}
+          >
             {option.label}
           </Text>
           {option.count != null ? (
@@ -1321,7 +1448,12 @@ export function SegmentedControl(props: SegmentedControlProps) {
                 transitionTimingFunction: ui().motion.ease,
               }}
             >
-              <Text style={textStyle(9.5, 500, current() === i ? "fg2" : "muted", { lineHeight: 17 })}>{option.count}</Text>
+              <Text style={textStyle(9.5, 500, current() === i ? "fg2" : "muted", {
+                lineHeight: 17,
+                transitionProperty: "color",
+                transitionDuration: ui().motion.fast,
+                transitionTimingFunction: ui().motion.ease,
+              })}>{option.count}</Text>
             </View>
           ) : null}
         </View>
@@ -1424,22 +1556,29 @@ export function SegmentedControlCountsDemo() {
 
 /* ================================================================ Event calendar */
 
-type EventTone = "blue" | "purple" | "green" | "orange" | "pink" | "teal";
+export type EventTone = "blue" | "purple" | "green" | "orange" | "pink" | "teal";
+export type AvatarColor = "b" | "l" | "r" | "k" | "m" | "t" | "y" | "p";
 
-interface CalPerson {
+export interface CalendarPerson {
   initials: string;
-  color: "b" | "l" | "r" | "k" | "m" | "t" | "y" | "p";
   name: string;
+  color?: AvatarColor;
 }
 
-interface CalEvent {
+export interface CalendarDay {
+  date: number;
+  weekday?: string;
+  today?: boolean;
+}
+
+export interface CalendarEvent {
   id: string;
   title: string;
   day: number;
   start: number;
   end: number;
   tone: EventTone;
-  people: CalPerson[];
+  people: CalendarPerson[];
 }
 
 interface TonePair {
@@ -1466,14 +1605,16 @@ const CAL_START = 9;
 const CAL_HOURS = [9, 10, 11, 12, 13, 14, 15, 16];
 const CAL_ROW = 30;
 
-const CAL_PEOPLE: CalPerson[] = [
+const CAL_DAYS_DEF: CalendarDay[] = CAL_DAYS.map((date, d) => ({ date, weekday: WEEKDAYS[(d + 1) % 7], today: d === CAL_TODAY }));
+
+const CAL_PEOPLE: CalendarPerson[] = [
   { initials: "MK", color: "l", name: "Maya Kim" },
   { initials: "SR", color: "m", name: "Sam Rivera" },
   { initials: "JT", color: "p", name: "Jon Tan" },
   { initials: "AL", color: "b", name: "Ada Lee" },
 ];
 
-const CAL_EVENTS: CalEvent[] = [
+const CAL_EVENTS: CalendarEvent[] = [
   { id: "e1", title: "Standup", day: 0, start: 9.5, end: 10, tone: "blue", people: [CAL_PEOPLE[0], CAL_PEOPLE[1]] },
   { id: "e2", title: "Design crit", day: 0, start: 14, end: 15, tone: "purple", people: [CAL_PEOPLE[0], CAL_PEOPLE[2], CAL_PEOPLE[3]] },
   { id: "e3", title: "Pricing review", day: 1, start: 10, end: 11.25, tone: "green", people: [CAL_PEOPLE[1], CAL_PEOPLE[2]] },
@@ -1496,15 +1637,27 @@ function clockHour(value: number): string {
 
 export interface EventCalendarProps {
   title?: string;
+  days?: CalendarDay[];
+  events?: CalendarEvent[];
+  /** Index into `days`; defaults to the day marked today. */
+  initialDay?: number;
+  /** Hour of day for the now line (11.5 is 11:30); null hides it. */
+  now?: number | null;
+  onDayChange?: (index: number, day: CalendarDay) => void;
+  onEventSelect?: (event: CalendarEvent | null) => void;
+  onJoin?: (event: CalendarEvent) => void;
 }
 
 /** A work week of timed events: pick a day, press an event for its card, and watch the now line. */
 export function EventCalendar(props: EventCalendarProps) {
-  const selectedDay = signal(CAL_TODAY);
+  const days = props.days ?? CAL_DAYS_DEF;
+  const title = props.title ?? "Dec 14 – 18, 2026";
+  const selectedDay = signal(props.initialDay ?? Math.max(0, days.findIndex((d) => d.today)));
   const selectedEvent = signal<string | null>(null);
   const joining = signal<string | null>(null);
-  const events = signal<CalEvent[]>(CAL_EVENTS);
-  const title = props.title ?? "Dec 14 – 18, 2026";
+  const events = signal<CalendarEvent[]>(props.events ?? CAL_EVENTS);
+  const now = props.now === undefined ? CAL_NOW : props.now;
+  const todayIndex = days.findIndex((d) => d.today);
 
   effect(() => {
     if (joining() == null) return;
@@ -1516,34 +1669,48 @@ export function EventCalendar(props: EventCalendarProps) {
     const id = selectedEvent();
     return id == null ? null : events().find((e) => e.id === id) ?? null;
   });
+  let lastDetail: CalendarEvent | null = null;
+  const cardEvent = () => {
+    const current = detailEvent();
+    if (current != null) lastDetail = current;
+    return lastDetail;
+  };
   const gridHeight = CAL_HOURS.length * CAL_ROW;
-  const nowTop = Math.max(0, Math.min(gridHeight - 2, (CAL_NOW - CAL_START) * CAL_ROW));
+  const nowTop = now == null ? 0 : Math.max(0, Math.min(gridHeight - 2, (now - CAL_START) * CAL_ROW));
 
   return (
     <Panel pad={0} style={{ width: "100%", maxWidth: 420, position: "relative", overflow: "hidden" }}>
       <Row justify="space-between" align="center" style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 }}>
         <Col gap={1}>
           <T size={14} weight={500}>{title}</T>
-          <T size={11} tone="muted">5 days · {events().length} events</T>
+          <T size={11} tone="muted">{days.length} days · {events().length} events</T>
         </Col>
-        <Row gap={6} align="center">
-          <View style={{ width: 6, height: 6, borderRadius: 999, backgroundColor: ui().c.badMark }} />
-          <T size={10.5} tone="muted">Now 11:20</T>
-        </Row>
+        {now == null ? null : (
+          <Row gap={6} align="center">
+            <View style={{ width: 6, height: 6, borderRadius: 999, backgroundColor: ui().c.badMark }} />
+            <T size={10.5} tone="muted">Now {clockHour(now)}</T>
+          </Row>
+        )}
       </Row>
 
       <Row gap={0} style={{ paddingHorizontal: 16, borderBottomWidth: 1, borderColor: ui().c.line, paddingBottom: 8 }}>
         <View style={{ width: 34 }} />
-        {CAL_DAYS.map((date, d) => {
+        {days.map((day, d) => {
           const selected = selectedDay() === d;
-          const today = d === CAL_TODAY;
+          const today = !!day.today;
+          const weekday = day.weekday ?? WEEKDAYS[(d + 1) % 7];
           return (
             <View
               role="button"
               focusable
-              accessibilityLabel={`${WEEKDAYS[(d + 1) % 7]} December ${date}`}
+              accessibilityLabel={`${weekday} ${day.date}`}
               accessibilityState={{ selected }}
-              onPress={() => { selectedDay.set(d); selectedEvent.set(null); }}
+              onPress={() => {
+                selectedDay.set(d);
+                selectedEvent.set(null);
+                props.onDayChange?.(d, day);
+                props.onEventSelect?.(null);
+              }}
               style={{
                 flex: 1,
                 paddingVertical: 5,
@@ -1558,7 +1725,7 @@ export function EventCalendar(props: EventCalendarProps) {
               }}
               hoverStyle={{ backgroundColor: selected ? ui().c.sel : ui().c.wash }}
             >
-              <T size={9.5} tone={selected ? "fg2" : "muted"} caps>{WEEKDAYS[(d + 1) % 7]}</T>
+              <T size={9.5} tone={selected ? "fg2" : "muted"} caps>{weekday}</T>
               <View
                 style={{
                   width: 22,
@@ -1570,8 +1737,18 @@ export function EventCalendar(props: EventCalendarProps) {
                   marginTop: 1,
                 }}
               >
-                <T size={12} weight={today || selected ? 500 : 400} color={today ? ui().c.onAccent : selected ? ui().c.fg : ui().c.fg2} style={{ lineHeight: 22 }}>
-                  {date}
+                <T
+                  size={12}
+                  weight={today || selected ? 500 : 400}
+                  color={today ? ui().c.onAccent : selected ? ui().c.fg : ui().c.fg2}
+                  style={{
+                    lineHeight: 22,
+                    transitionProperty: "color",
+                    transitionDuration: ui().motion.fast,
+                    transitionTimingFunction: ui().motion.ease,
+                  }}
+                >
+                  {day.date}
                 </T>
               </View>
             </View>
@@ -1587,7 +1764,7 @@ export function EventCalendar(props: EventCalendarProps) {
             </View>
           ))}
         </Col>
-        {CAL_DAYS.map((_, d) => (
+        {days.map((_, d) => (
           <View
             style={{
               flex: 1,
@@ -1618,7 +1795,12 @@ export function EventCalendar(props: EventCalendarProps) {
                     role="button"
                     focusable
                     accessibilityLabel={`${event().title}, ${clockHour(event().start)} to ${clockHour(event().end)}`}
-                    onPress={() => selectedEvent.set(isSelected() ? null : event().id)}
+                    onPress={() => {
+                      const ev = event();
+                      const next = isSelected() ? null : ev.id;
+                      selectedEvent.set(next);
+                      props.onEventSelect?.(next == null ? null : ev);
+                    }}
                     style={{
                       position: "absolute",
                       left: 3,
@@ -1646,7 +1828,7 @@ export function EventCalendar(props: EventCalendarProps) {
               }}
             </Each>
 
-            {d === CAL_TODAY ? (
+            {now != null && d === todayIndex ? (
               <View style={{ position: "absolute", left: 0, right: 0, top: nowTop, height: 2, marginTop: -1, backgroundColor: ui().c.badMark, zIndex: 3 }}>
                 <View style={{ position: "absolute", left: -3, top: -3, width: 8, height: 8, borderRadius: 999, backgroundColor: ui().c.badMark }} />
               </View>
@@ -1657,68 +1839,65 @@ export function EventCalendar(props: EventCalendarProps) {
 
       <View style={{ height: 12 }} />
 
-      <If when={detailEvent() !== null}>
-        <View
-          style={{
-            position: "absolute",
-            left: 8,
-            right: 8,
-            bottom: 8,
-            zIndex: 20,
-            padding: 12,
-            borderRadius: ui().r.card,
-            backgroundColor: ui().c.raised,
-            boxShadow: ui().shadow.pop,
-          }}
-        >
-          <Reveal>
-            <Each of={[detailEvent()?.id ?? ""]}>
-              {() => {
-                const event = detailEvent();
-                if (!event) return <View />;
-                const pair = tonePair(event.tone);
-                return (
-                  <Col gap={6}>
-                    <Row gap={8} align="center">
-                      <View style={{ width: 9, height: 9, borderRadius: ui().r.tiny, backgroundColor: pair.fg }} />
-                      <T size={13} weight={500} style={{ flex: 1 }} numberOfLines={1}>{event.title}</T>
-                      <IconButton icon="x" size={22} label="Close event" onPress={() => selectedEvent.set(null)} />
-                    </Row>
-                    <Row gap={6} align="center" style={{ paddingLeft: 17 }}>
-                      <T size={11} tone="muted">{WEEKDAYS[(event.day + 1) % 7]} {CAL_DAYS[event.day]} · {clockHour(event.start)} – {clockHour(event.end)}</T>
-                      <View style={{ flex: 1 }} />
-                      <If when={joining() === event.id} else={
-                        <Pill size="sm" variant="primary" onPress={() => joining.set(event.id)}>Join</Pill>
-                      }>
-                        <Pill size="sm" variant="primary" disabled>Opening…</Pill>
-                      </If>
-                    </Row>
-                    <Row gap={7} align="center" style={{ paddingLeft: 17 }}>
-                      <AvatarStack people={event.people.map((p) => ({ initials: p.initials, color: p.color }))} size={20} />
-                      <T size={10.5} tone="muted">{event.people.length} invited</T>
-                    </Row>
-                  </Col>
-                );
-              }}
-            </Each>
-          </Reveal>
+      <Fold
+        open={detailEvent() !== null}
+        style={{
+          position: "absolute",
+          left: 8,
+          right: 8,
+          bottom: 8,
+          zIndex: 20,
+          borderRadius: ui().r.card,
+          backgroundColor: ui().c.raised,
+          boxShadow: ui().shadow.pop,
+        }}
+      >
+        <View style={{ padding: 12 }}>
+          <Each of={[cardEvent()?.id ?? ""]}>
+            {() => {
+              const event = cardEvent();
+              if (!event) return <View />;
+              const pair = tonePair(event.tone);
+              const eventDay = days[event.day];
+              return (
+                <Col gap={6}>
+                  <Row gap={8} align="center">
+                    <View style={{ width: 9, height: 9, borderRadius: ui().r.tiny, backgroundColor: pair.fg }} />
+                    <T size={13} weight={500} style={{ flex: 1 }} numberOfLines={1}>{event.title}</T>
+                    <IconButton icon="x" size={22} label="Close event" onPress={() => { selectedEvent.set(null); props.onEventSelect?.(null); }} />
+                  </Row>
+                  <Row gap={6} align="center" style={{ paddingLeft: 17 }}>
+                    <T size={11} tone="muted">{eventDay?.weekday ?? WEEKDAYS[(event.day + 1) % 7]} {eventDay?.date ?? CAL_DAYS[event.day]} · {clockHour(event.start)} – {clockHour(event.end)}</T>
+                    <View style={{ flex: 1 }} />
+                    <If when={joining() === event.id} else={
+                      <Pill size="sm" variant="primary" onPress={() => { joining.set(event.id); props.onJoin?.(event); }}>Join</Pill>
+                    }>
+                      <Pill size="sm" variant="primary" disabled>Opening…</Pill>
+                    </If>
+                  </Row>
+                  <Row gap={7} align="center" style={{ paddingLeft: 17 }}>
+                    <AvatarStack people={event.people.map((p) => ({ initials: p.initials, color: p.color }))} size={20} />
+                    <T size={10.5} tone="muted">{event.people.length} invited</T>
+                  </Row>
+                </Col>
+              );
+            }}
+          </Each>
         </View>
-      </If>
+      </Fold>
     </Panel>
   );
 }
 
 /* ================================================================ Meeting card */
 
-type AvatarColor = "b" | "l" | "r" | "k" | "m" | "t" | "y" | "p";
-
-interface MeetingPerson {
+export interface MeetingPerson {
   initials: string;
-  color: AvatarColor;
   name: string;
+  color?: AvatarColor;
 }
 
-interface AgendaItem {
+export interface MeetingAgendaItem {
   time: string;
   title: string;
   who: string;
@@ -1731,13 +1910,13 @@ const MEETING_PEOPLE: MeetingPerson[] = [
   { initials: "AL", color: "b", name: "Ada Lee" },
 ];
 
-const AGENDA: AgendaItem[] = [
+const AGENDA: MeetingAgendaItem[] = [
   { time: "10:30", title: "Pricing changes", who: "Maya" },
   { time: "10:45", title: "Launch checklist", who: "Sam" },
   { time: "11:00", title: "Next steps", who: "Everyone" },
 ];
 
-type Rsvp = "going" | "maybe" | "no";
+export type Rsvp = "going" | "maybe" | "no";
 
 const RSVP_OPTIONS: { key: Rsvp; label: string }[] = [
   { key: "going", label: "Going" },
@@ -1757,6 +1936,21 @@ export interface MeetingCardProps {
   date?: string;
   start?: string;
   end?: string;
+  meridiem?: string;
+  statusLabel?: string;
+  people?: MeetingPerson[];
+  agenda?: MeetingAgendaItem[];
+  initialRsvp?: Rsvp;
+  /** Hour of day for the track marker (10.7 is 10:42). */
+  now?: number;
+  onRsvpChange?: (rsvp: Rsvp) => void;
+  onJoin?: () => void;
+}
+
+function parseClock(value: string): number | null {
+  const match = /^(\d{1,2}):(\d{2})/.exec(value.trim());
+  if (!match) return null;
+  return Number(match[1]) + Number(match[2]) / 60;
 }
 
 /** The next meeting: its time on a track, who is coming, the agenda, your RSVP and Join. */
@@ -1765,7 +1959,10 @@ export function MeetingCard(props: MeetingCardProps) {
   const date = props.date ?? "Wed, Dec 16";
   const start = props.start ?? "10:30";
   const end = props.end ?? "11:15";
-  const rsvp = signal<Rsvp>("going");
+  const meridiem = props.meridiem ?? "AM";
+  const people = props.people ?? MEETING_PEOPLE;
+  const agenda = props.agenda ?? AGENDA;
+  const rsvp = signal<Rsvp>(props.initialRsvp ?? "going");
   const joining = signal(false);
 
   effect(() => {
@@ -1774,15 +1971,17 @@ export function MeetingCard(props: MeetingCardProps) {
     return () => clearTimeout(id);
   });
 
-  const windowStart = 10;
-  const windowSpan = 1.75;
+  const startHour = parseClock(start) ?? 10.5;
+  const endHour = parseClock(end) ?? Math.max(startHour + 0.25, 11.25);
+  const windowStart = startHour - 0.5;
+  const windowSpan = Math.max(0.5, endHour + 0.5 - windowStart);
   const pct = (hour: number) => Math.max(0, Math.min(100, ((hour - windowStart) / windowSpan) * 100));
-  const startHour = 10.5;
-  const endHour = 11.25;
-  const nowHour = 10.7;
+  const nowHour = props.now ?? startHour + 0.2;
   const blockLeft = pct(startHour);
   const blockWidth = pct(endHour) - pct(startHour);
   const past = Math.max(0, Math.min(100, ((nowHour - startHour) / (endHour - startHour)) * 100));
+  const goingNames = people.map((p) => p.name.split(" ")[0]);
+  const goingLabel = `${people.length} going · ${goingNames.slice(0, 2).join(", ")}${goingNames.length > 2 ? ` +${goingNames.length - 2}` : ""}`;
 
   return (
     <Reveal style={{ width: "100%", maxWidth: 400 }}>
@@ -1791,11 +1990,11 @@ export function MeetingCard(props: MeetingCardProps) {
           <Row justify="space-between" align="flex-start" gap={8}>
             <Col gap={2} style={{ flex: 1, minWidth: 0 }}>
               <T size={14} weight={500} numberOfLines={1}>{title}</T>
-              <T size={11.5} tone="muted">{date} · {start} – {end} AM</T>
+              <T size={11.5} tone="muted">{date} · {start} – {end} {meridiem}</T>
             </Col>
             <Row gap={4} align="center" style={{ height: 20, paddingHorizontal: 7, borderRadius: ui().r.tag, backgroundColor: ui().c.okBg }}>
               <View style={{ width: 5, height: 5, borderRadius: 999, backgroundColor: ui().c.okMark }} />
-              <T size={10.5} weight={500} color={ui().c.ok}>Live · 33 min left</T>
+              <T size={10.5} weight={500} color={ui().c.ok}>{props.statusLabel ?? "Live · 33 min left"}</T>
             </Row>
           </Row>
 
@@ -1834,8 +2033,8 @@ export function MeetingCard(props: MeetingCardProps) {
           </View>
 
           <Row gap={8} align="center">
-            <AvatarStack people={MEETING_PEOPLE.map((p) => ({ initials: p.initials, color: p.color }))} size={24} />
-            <T size={11.5} tone="muted">{MEETING_PEOPLE.length} going · Maya, Sam +2</T>
+            <AvatarStack people={people.map((p) => ({ initials: p.initials, color: p.color }))} size={24} />
+            <T size={11.5} tone="muted">{goingLabel}</T>
             <View style={{ flex: 1 }} />
             <Row gap={4} align="center">
               <View style={{ width: 5, height: 5, borderRadius: 999, backgroundColor: ui().c.okMark }} />
@@ -1846,9 +2045,9 @@ export function MeetingCard(props: MeetingCardProps) {
           <Col gap={0} style={{ paddingTop: 10, borderTopWidth: 1, borderColor: ui().c.line }}>
             <Row justify="space-between" align="center" style={{ marginBottom: 6 }}>
               <SectionLabel>Agenda</SectionLabel>
-              <T size={10} tone="faint">3 items</T>
+              <T size={10} tone="faint">{agenda.length} items</T>
             </Row>
-            {AGENDA.map((item) => (
+            {agenda.map((item) => (
               <Row gap={8} align="center" style={{ minHeight: 22 }}>
                 <T size={10} tone="muted" mono style={{ width: 34, fontVariant: ["tabular-nums"] }}>{item.time}</T>
                 <T size={12} tone="fg2" style={{ flex: 1 }} numberOfLines={1}>{item.title}</T>
@@ -1868,7 +2067,7 @@ export function MeetingCard(props: MeetingCardProps) {
                     focusable
                     accessibilityLabel={`RSVP ${option.label}`}
                     accessibilityState={{ selected }}
-                    onPress={() => rsvp.set(option.key)}
+                    onPress={() => { rsvp.set(option.key); props.onRsvpChange?.(option.key); }}
                     style={{
                       height: 26,
                       paddingHorizontal: 8,
@@ -1884,14 +2083,25 @@ export function MeetingCard(props: MeetingCardProps) {
                     }}
                     hoverStyle={{ backgroundColor: selected ? pair.bg : ui().c.wash }}
                   >
-                    <T size={10.5} weight={selected ? 500 : 400} color={selected ? pair.fg : ui().c.fg2}>{option.label}</T>
+                    <T
+                      size={10.5}
+                      weight={selected ? 500 : 400}
+                      color={selected ? pair.fg : ui().c.fg2}
+                      style={{
+                        transitionProperty: "color",
+                        transitionDuration: ui().motion.fast,
+                        transitionTimingFunction: ui().motion.ease,
+                      }}
+                    >
+                      {option.label}
+                    </T>
                   </View>
                 );
               })}
             </Row>
             <View style={{ flex: 1 }} />
             <If when={joining()} else={
-              <Pill size="sm" variant="primary" icon="play" onPress={() => joining.set(true)}>Join</Pill>
+              <Pill size="sm" variant="primary" icon="play" onPress={() => { joining.set(true); props.onJoin?.(); }}>Join</Pill>
             }>
               <Pill size="sm" variant="primary" icon="play" disabled>Opening…</Pill>
             </If>

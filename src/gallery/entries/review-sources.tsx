@@ -20,7 +20,12 @@ export const reviewSourcesEntries: ComponentEntry[] = [
     hint: "Tick steps out, edit a title, reply in a thread, then approve and watch the run.",
     code: `import { PlanReview } from "./designme";
 
-<PlanReview title="Plan: redesign the pricing page" />`,
+<PlanReview
+  title="Plan: redesign the pricing page"
+  initialPhase="review"
+  onApprove={(steps) => console.log("approved", steps.length)}
+  onChange={(steps) => console.log("steps", steps)}
+/>`,
     tags: ["plan", "approval", "steps"],
     stageHeight: 430,
   },
@@ -33,7 +38,12 @@ export const reviewSourcesEntries: ComponentEntry[] = [
     hint: "Pick scopes and a duration, then allow, revoke or undo the choice.",
     code: `import { PermissionGate } from "./designme";
 
-<PermissionGate />`,
+<PermissionGate
+  title="Allow the agent to edit Figma?"
+  initialDuration="Session"
+  expiresIn={30}
+  onAllow={({ scopes }) => console.log("allowed", scopes)}
+/>`,
     tags: ["permission", "scopes", "allow"],
     stageHeight: 330,
   },
@@ -46,7 +56,10 @@ export const reviewSourcesEntries: ComponentEntry[] = [
     hint: "Pick with the number keys or a click; Enter confirms each question.",
     code: `import { DecisionPrompt } from "./designme";
 
-<DecisionPrompt />`,
+<DecisionPrompt
+  startDelayMs={600}
+  onComplete={(answers) => console.log("answers", answers)}
+/>`,
     tags: ["questions", "keyboard", "choices"],
     stageHeight: 330,
   },
@@ -59,7 +72,14 @@ export const reviewSourcesEntries: ComponentEntry[] = [
     hint: "Press a card: it runs, settles into its result, then returns.",
     code: `import { ActionCards } from "./designme";
 
-<ActionCards />`,
+<ActionCards
+  title="Next steps"
+  actions={[
+    { id: "open", title: "Open file", detail: "src/checkout.tsx", icon: "file", tone: "pb" },
+    { id: "test", title: "Run tests", detail: "42 tests · 6.1s", icon: "play", tone: "pm" },
+  ]}
+  onAction={(card) => console.log(card.id)}
+/>`,
     tags: ["actions", "next steps", "press"],
     stageHeight: 280,
   },
@@ -72,7 +92,12 @@ export const reviewSourcesEntries: ComponentEntry[] = [
     hint: "Accept or reject a change, accept all, or fold the hunk away.",
     code: `import { InlineTextDiff } from "./designme";
 
-<InlineTextDiff />`,
+<InlineTextDiff
+  fileName="checkout.tsx"
+  savedTo="Pricing v4"
+  initialCollapsed={false}
+  onDecision={(id, decision) => console.log(id, decision)}
+/>`,
     tags: ["diff", "code", "accept"],
     stageHeight: 330,
   },
@@ -85,7 +110,11 @@ export const reviewSourcesEntries: ComponentEntry[] = [
     hint: "Stop the stream, copy the log, or run it again.",
     code: `import { TerminalStream } from "./designme";
 
-<TerminalStream cwd="~/acme/web" />`,
+<TerminalStream
+  cwd="~/acme/web"
+  intervalMs={350}
+  onComplete={(lines) => console.log("done", lines.length)}
+/>`,
     tags: ["terminal", "streaming", "output"],
     stageHeight: 300,
   },
@@ -98,7 +127,11 @@ export const reviewSourcesEntries: ComponentEntry[] = [
     hint: "Point at, focus or press a citation to open its source card.",
     code: `import { CitationHoverCard } from "./designme";
 
-<CitationHoverCard />`,
+<CitationHoverCard
+  initialOpen={0}
+  onOpenChange={(index) => console.log("source", index)}
+  onOpenSource={(source) => console.log("open", source.title)}
+/>`,
     tags: ["citations", "sources", "hover"],
     stageHeight: 350,
   },
@@ -111,7 +144,13 @@ export const reviewSourcesEntries: ComponentEntry[] = [
     hint: "Hover to fan the stack, click a card for its list, and filter the sources.",
     code: `import { SourceStack } from "./designme";
 
-<SourceStack />`,
+<SourceStack
+  initialSelected={0}
+  initialFilter="all"
+  autoOpenDelayMs={600}
+  onSelect={(source) => console.log(source.title)}
+  onOpenChange={(open) => console.log("list", open)}
+/>`,
     tags: ["sources", "filter", "stack"],
     stageHeight: 400,
   },

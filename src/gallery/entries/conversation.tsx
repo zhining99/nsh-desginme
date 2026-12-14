@@ -22,7 +22,10 @@ export const conversationEntries: ComponentEntry[] = [
 <LiveAnswer
   question="Where are people dropping off in onboarding?"
   answer="Most people leave at the workspace step [1]."
-  sources={[{ n: 1, title: "Funnel data", detail: "Amplitude, last 30 days" }]}
+  sources={[{ n: 1, mark: "F", title: "Funnel data", detail: "Amplitude, last 30 days" }]}
+  followUps={["Show the drop-off by device"]}
+  thoughts={["Read the funnel for the last 30 days"]}
+  onFollowUp={(next) => ask(next)}
 />`,
     tags: ["streaming", "citations", "sources"],
     stageHeight: 400,
@@ -40,6 +43,10 @@ export const conversationEntries: ComponentEntry[] = [
   placeholder="Ask the design agent, or attach a frame"
   defaultContext="Pricing page"
   defaultMode="Chat"
+  value={draft}
+  attachments={[{ key: "brief", label: "brand-guide.pdf" }]}
+  onChange={setDraft}
+  onSend={(message) => send(message)}
 />`,
     tags: ["input", "attachments", "voice"],
     stageHeight: 430,
@@ -54,7 +61,10 @@ export const conversationEntries: ComponentEntry[] = [
     code: `import { AnswerActionBar } from "./designme";
 
 <AnswerActionBar
+  question="How much does the annual plan save?"
   versions={[{ text: "The annual plan saves 20%.", meta: "Sonnet 5.5 · 6.2s" }]}
+  reasons={["Wrong numbers", "Not our tone"]}
+  onRate={(rating, reason) => noteFeedback(rating, reason)}
 />`,
     tags: ["copy", "rating", "audio"],
     stageHeight: 340,
@@ -70,7 +80,11 @@ export const conversationEntries: ComponentEntry[] = [
 
 <ResponseVersions
   prompt="Why are people leaving onboarding?"
-  versions={[firstDraft, secondDraft]}
+  versions={[
+    "Most people leave at the workspace step.",
+    "The workspace step loses 41% on mobile.",
+  ]}
+  onVersionChange={(index) => show(index)}
 />`,
     tags: ["versions", "regenerate"],
     stageHeight: 280,
@@ -84,7 +98,7 @@ export const conversationEntries: ComponentEntry[] = [
     hint: "Pick a model and watch the meters; set how hard it thinks.",
     code: `import { ModelPicker } from "./designme";
 
-<ModelPicker defaultModel="sonnet" />`,
+<ModelPicker defaultModel="sonnet" defaultEffort={2} onModelChange={(model) => setModel(model)} />`,
     tags: ["models", "settings", "effort"],
     stageHeight: 500,
   },
@@ -97,7 +111,15 @@ export const conversationEntries: ComponentEntry[] = [
     hint: "Add a sample file, remove one, or send from the compact composer.",
     code: `import { AttachmentTray } from "./designme";
 
-<AttachmentTray />`,
+<AttachmentTray
+  files={[
+    { id: "guide", name: "brand-guide.pdf", size: 1800000, progress: 100, detail: "12 pages" },
+    { id: "shot", name: "hero-shot.png", size: 640000, progress: 34 },
+  ]}
+  onAdd={(files) => upload(files)}
+  onRemove={(file) => deleteFile(file.id)}
+  onSend={(text) => askAboutFiles(text)}
+/>`,
     tags: ["files", "upload"],
     stageHeight: 400,
   },
@@ -110,7 +132,11 @@ export const conversationEntries: ComponentEntry[] = [
     hint: "Thumbs down opens the reasons; pick a few and send.",
     code: `import { FeedbackSheet } from "./designme";
 
-<FeedbackSheet answer="I tightened the hero spacing to 24px." />`,
+<FeedbackSheet
+  answer="I tightened the hero spacing to 24px."
+  reasons={["Wrong spacing", "Ignored my tokens"]}
+  onSubmit={(feedback) => saveFeedback(feedback)}
+/>`,
     tags: ["rating", "feedback"],
     stageHeight: 420,
   },

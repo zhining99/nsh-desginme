@@ -76,6 +76,36 @@ For motion a primitive does not cover:
   with `animationDelay` for staggered dots.
 - Respect `reduceMotion()` for every loop and auto-play.
 
+## Props
+
+Every exported component has an optional `*Props` interface next to it. Props carry
+the data, labels, selection and callbacks the component should use; gallery demos
+render with no props so the defaults reproduce the designme specimen. Keep those
+defaults equal to the current demo content and never make a required prop that the
+gallery demo would have to pass.
+
+```tsx
+export interface StatCard {
+  label: string;
+  value: string;
+  delta?: string;
+}
+
+export interface StatCardsProps {
+  cards?: StatCard[];
+  onSelect?: (card: StatCard) => void;
+}
+
+export function StatCards(props: StatCardsProps = {}) {
+  const cards = () => props.cards ?? DEFAULT_CARDS;
+  // ...
+}
+```
+
+Usage snippets in `src/gallery/entries` must pass representative props, not a bare
+`<MyComponent />`: a reader should see the component's real API and be able to change
+it. Callbacks are written as arrows in the snippet.
+
 ## Gallery entry
 
 `src/gallery/entries/<group>.tsx` exports an array:
@@ -92,7 +122,7 @@ export const myGroupEntries: ComponentEntry[] = [{
   demo: MyDemo,                    // a component that renders the live piece
   variants: [{ label: "Default", demo: MyDemo }, ...], // optional
   hint: "What a person can do in the stage.",
-  code: `import { MyComponent } from "./designme";\n\n<MyComponent />`,
+  code: `import { MyComponent } from "./designme";\n\n<MyComponent title="My title" items={items} onSelect={setSelected} />`,
   tags: ["live", "status"],
   stageHeight: 260,                // optional, default 340
 }];

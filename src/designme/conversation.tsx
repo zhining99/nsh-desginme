@@ -16,6 +16,7 @@ import { Input } from "nsh/base";
 import {
   Col,
   Divider,
+  Fold,
   GlideSurface,
   Panel,
   Pill,
@@ -99,6 +100,29 @@ function Glyph(props: { name: IconName; size?: number; tone?: Tone; color?: stri
 
 const hair = () => (ui().square ? ui().c.rail : ui().c.line);
 const pillButton = () => (ui().square ? undefined : 999);
+
+/** A panel that pops out of its anchor's flow, so opening it never moves the row it belongs to. */
+function PopShell(props: { children: JSX.Element; origin?: string; style?: StyleProp<ViewStyle> }) {
+  const motion = createMotion({
+    initial: { opacity: 0, scale: 0.96 },
+    enter: {
+      keyframes: { opacity: [0, 1], scale: [0.96, 1] },
+      duration: reduceMotion() ? 0 : ui().motion.base,
+      easing: Easing.bezier(0.34, 1.3, 0.64, 1),
+    },
+  });
+  return (
+    <View
+      style={[
+        { position: "absolute", zIndex: 40, transformOrigin: props.origin ?? "bottom right" },
+        props.style,
+        motion.style,
+      ]}
+    >
+      {props.children}
+    </View>
+  );
+}
 
 function Bubble(props: { children: JSX.Element; style?: StyleProp<ViewStyle> }) {
   return (
@@ -445,6 +469,10 @@ export interface LiveAnswerProps {
   sources?: LiveSource[];
   followUps?: string[];
   alternatives?: Record<string, string>;
+  thoughts?: string[];
+  onFollowUp?: (question: string) => void;
+  onRate?: (rating: "up" | "down" | null) => void;
+  onCopy?: (answer: string) => void;
 }
 
 export function LiveAnswer(props: LiveAnswerProps = {}) {
@@ -453,6 +481,7 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
   const sources = props.sources ?? LIVE_SOURCES;
   const followUps = props.followUps ?? FOLLOW_UPS;
   const alternatives = props.alternatives ?? ALTERNATIVES;
+  const thoughts = props.thoughts ?? THOUGHTS;
 
   const question = signal(first);
   const text = signal("");
@@ -486,7 +515,9 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
     hovered.set(null);
     pinned.set(null);
     listOpen.set(false);
+    const hadRating = rating();
     rating.set(null);
+    if (hadRating) props.onRate?.(null);
     thoughtsOpen.set(false);
     copied.set(false);
     const full = alternatives[q] ?? base;
@@ -516,18 +547,30 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
   const activeSource = () => sources.find((s) => s.n === active()) ?? null;
   const plain = () => text().replace(/\s*\[\d+\]/g, "").replace(/\s+/g, " ").trim();
   const copy = () => {
-    Clipboard.writeText(plain());
+    const value = plain();
+    Clipboard.writeText(value);
     copied.set(true);
     clearTimeout(copyTimer);
     copyTimer = setTimeout(() => copied.set(false), 1500);
+    props.onCopy?.(value);
   };
   const pick = (n: number) => {
     const next = pinned() === n ? null : n;
     pinned.set(next);
     if (next !== null) listOpen.set(true);
   };
-  const up = () => rating.set(rating() === "good" ? null : "good");
-  const down = () => rating.set(rating() === "bad" ? null : "bad");
+  const emitRating = (next: "good" | "bad" | null) =>
+    props.onRate?.(next === "good" ? "up" : next === "bad" ? "down" : null);
+  const up = () => {
+    const next = rating() === "good" ? null : "good";
+    rating.set(next);
+    emitRating(next);
+  };
+  const down = () => {
+    const next = rating() === "bad" ? null : "bad";
+    rating.set(next);
+    emitRating(next);
+  };
   const badge = (s: LiveSource) => (ui().style === "studio"
     ? { background: ui().c.chip, color: ui().c.fg2, ring: `inset 0 0 0 1px ${ui().c.line}` }
     : { background: s.color ?? ui().c.c1, color: "#ffffff", ring: undefined });
@@ -620,13 +663,13 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
         </Row>
       </If>
 
-      <If when={thoughtsOpen()}>
+      <Fold open={thoughtsOpen()}>
         <View style={{ borderLeftWidth: 1, borderColor: hair(), paddingLeft: 12, display: "flex", flexDirection: "column", gap: 4 }}>
-          <Each of={THOUGHTS} key="index">
+          <Each of={thoughts} key="index">
             {(line) => <TT size={13} tone="muted">{line()}</TT>}
           </Each>
         </View>
-      </If>
+      </Fold>
 
       <View style={{ display: "flex", flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
         <Each of={liveWords(text(), phase() !== "done")} key="index">
@@ -659,8 +702,26 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
           <Row gap={6} align="center">
             <Row gap={2} style={{ marginLeft: -10 }}>
               <ActionIcon icon={copied() ? "check" : "copy"} label={copied() ? "Copied to clipboard" : "Copy"} onPress={copy} active={copied()} activeFg={ui().c.okMark} />
-              <ActionIcon icon="thumb-up" label="Good answer" active={rating() === "good"} activeBg={ui().c.okBg} activeFg={ui().c.ok} onPress={up} />
-              <ActionIcon icon="thumb-down" label="Bad answer" active={rating() === "bad"} activeBg={ui().c.badBg} activeFg={ui().c.bad} onPress={down} />
+              <View
+                style={{
+                  transform: [{ rotate: rating() === "good" ? "-8deg" : "0deg" }],
+                  transitionProperty: "transform",
+                  transitionDuration: ui().motion.base,
+                  transitionTimingFunction: ui().motion.easePop,
+                }}
+              >
+                <ActionIcon icon="thumb-up" label="Good answer" active={rating() === "good"} activeBg={ui().c.okBg} activeFg={ui().c.ok} onPress={up} />
+              </View>
+              <View
+                style={{
+                  transform: [{ rotate: rating() === "bad" ? "-8deg" : "0deg" }],
+                  transitionProperty: "transform",
+                  transitionDuration: ui().motion.base,
+                  transitionTimingFunction: ui().motion.easePop,
+                }}
+              >
+                <ActionIcon icon="thumb-down" label="Bad answer" active={rating() === "bad"} activeBg={ui().c.badBg} activeFg={ui().c.bad} onPress={down} />
+              </View>
               <ActionIcon icon="refresh" label="Try again" onPress={() => start(question())} />
             </Row>
             <View style={{ flex: 1 }} />
@@ -777,7 +838,10 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
               <View
                 role="button"
                 focusable
-                onPress={() => start(q())}
+                onPress={() => {
+                  start(q());
+                  props.onFollowUp?.(q());
+                }}
                 style={{
                   display: "flex",
                   flexDirection: "row",
@@ -896,23 +960,44 @@ function ChipSelect(props: { icon: IconName; label: string; open: boolean; onPre
   );
 }
 
+export interface ComposerSend {
+  text: string;
+  attachments: ComposerAttachment[];
+  context: string;
+  mode: string;
+}
+
 export interface ComposerProps {
   placeholder?: string;
   defaultContext?: string;
   defaultMode?: string;
+  value?: string;
+  contexts?: ComposerOption[];
+  modes?: ComposerOption[];
+  attachments?: ComposerAttachment[];
+  onSend?: (message: ComposerSend) => void;
+  onChange?: (value: string) => void;
+  onContextChange?: (context: string) => void;
+  onModeChange?: (mode: string) => void;
+  onAddAttachment?: () => ComposerAttachment | void;
+  onRemoveAttachment?: (attachment: ComposerAttachment) => void;
 }
 
 export function Composer(props: ComposerProps = {}) {
-  const text = signal("");
+  const contexts = props.contexts ?? CONTEXTS;
+  const modes = props.modes ?? MODES;
+  const text = signal(props.value ?? "");
   const thread = signal<string[]>([]);
-  const attachments = signal<ComposerAttachment[]>([{ key: "brief", label: "brand-guide.pdf" }]);
-  const context = signal(props.defaultContext ?? "Pricing page");
-  const mode = signal(props.defaultMode ?? "Chat");
+  const attachments = signal<ComposerAttachment[]>(props.attachments ?? [{ key: "brief", label: "brand-guide.pdf" }]);
+  const leaving = signal<string[]>([]);
+  const context = signal(props.defaultContext ?? contexts[0]?.value ?? "Pricing page");
+  const mode = signal(props.defaultMode ?? modes[0]?.value ?? "Chat");
   const menu = signal<"context" | "mode" | null>(null);
   const listening = signal(false);
   const seconds = signal(0);
   const busy = signal(false);
   let replyTimer: number | undefined;
+  let exitTimers: number[] = [];
 
   effect(() => {
     if (!listening()) return;
@@ -920,13 +1005,29 @@ export function Composer(props: ComposerProps = {}) {
     return () => clearInterval(id);
   });
 
-  const modeOption = () => MODES.find((m) => m.value === mode()) ?? MODES[0];
-  const contextOption = () => CONTEXTS.find((c) => c.value === context()) ?? CONTEXTS[0];
+  const modeOption = () => modes.find((m) => m.value === mode()) ?? modes[0] ?? MODES[0];
+  const contextOption = () => contexts.find((c) => c.value === context()) ?? contexts[0] ?? CONTEXTS[0];
   const canSend = () => text().trim().length > 0;
-  const removeAttachment = (key: string) => attachments.update((list) => list.filter((f) => f.key !== key));
+  const finishRemove = (key: string) => {
+    const file = attachments().find((f) => f.key === key);
+    attachments.update((list) => list.filter((f) => f.key !== key));
+    leaving.update((list) => list.filter((id) => id !== key));
+    if (file) props.onRemoveAttachment?.(file);
+  };
+  const removeAttachment = (key: string) => {
+    if (leaving().includes(key)) return;
+    if (reduceMotion()) {
+      finishRemove(key);
+      return;
+    }
+    leaving.update((list) => [...list, key]);
+    exitTimers.push(setTimeout(() => finishRemove(key), ui().motion.exit));
+  };
   const addAttachment = () => {
-    if (attachments().some((f) => f.key === "shot")) return;
-    attachments.update((list) => [...list, { key: "shot", label: "hero-shot.png" }]);
+    const custom = props.onAddAttachment?.();
+    const next = custom ?? { key: "shot", label: "hero-shot.png" };
+    if (attachments().some((f) => f.key === next.key)) return;
+    attachments.update((list) => [...list, next]);
   };
   const stop = () => {
     clearTimeout(replyTimer);
@@ -934,22 +1035,33 @@ export function Composer(props: ComposerProps = {}) {
   };
   const send = () => {
     if (!canSend() || busy()) return;
-    thread.update((list) => [...list, text().trim()].slice(-2));
+    const value = text().trim();
+    props.onSend?.({ text: value, attachments: attachments(), context: context(), mode: mode() });
+    thread.update((list) => [...list, value].slice(-2));
     text.set("");
     attachments.set([]);
+    leaving.set([]);
     busy.set(true);
     clearTimeout(replyTimer);
     replyTimer = setTimeout(() => busy.set(false), 1400);
   };
-  const options = () => (menu() === "context" ? CONTEXTS : MODES);
+  const options = () => (menu() === "context" ? contexts : modes);
   const pick = (value: string) => {
-    const from = menu() === "context" ? CONTEXTS : MODES;
+    const from = menu() === "context" ? contexts : modes;
     if (!from.some((o) => o.value === value)) return;
-    if (menu() === "context") context.set(value);
-    else mode.set(value);
+    if (menu() === "context") {
+      context.set(value);
+      props.onContextChange?.(value);
+    } else {
+      mode.set(value);
+      props.onModeChange?.(value);
+    }
     menu.set(null);
   };
-  effect(() => () => clearTimeout(replyTimer));
+  effect(() => () => {
+    clearTimeout(replyTimer);
+    for (const id of exitTimers) clearTimeout(id);
+  });
   const startListening = () => {
     seconds.set(0);
     listening.set(true);
@@ -967,20 +1079,19 @@ export function Composer(props: ComposerProps = {}) {
       }}
     >
       <Each of={thread()} key="index">
-        {(message) => <Bubble>{message()}</Bubble>}
+        {(message) => <Reveal><Bubble>{message()}</Bubble></Reveal>}
       </Each>
 
       <If when={ menu() !== null }>
-        <Panel
-          pad={6}
-          elevation="pop"
-          radius={ui().r.inner}
+        <PopShell
+          origin={menu() === "context" ? "bottom left" : "bottom right"}
           style={{
-            position: "absolute", bottom: 62, width: 270, zIndex: 40,
+            bottom: 62, width: 270,
             left: menu() === "context" ? 8 : undefined,
             right: menu() === "mode" ? 8 : undefined,
           }}
         >
+        <Panel pad={6} elevation="pop" radius={ui().r.inner} style={{ width: "100%" }}>
           <TT size={11} tone="muted" style={{ paddingHorizontal: 8, paddingTop: 4, paddingBottom: 4 }}>
             {menu() === "context" ? "Working on" : "The agent may"}
           </TT>
@@ -1018,6 +1129,7 @@ export function Composer(props: ComposerProps = {}) {
             )}
           </Each>
         </Panel>
+        </PopShell>
       </If>
 
       <View
@@ -1036,30 +1148,43 @@ export function Composer(props: ComposerProps = {}) {
         <If when={attachments().length > 0}>
           <Row gap={6} wrap>
             <Each of={attachments()} key={(f) => f.key}>
-              {(file) => (
-                <Row
-                  gap={6}
-                  style={{
-                    height: 26,
-                    paddingLeft: 8,
-                    paddingRight: 4,
-                    borderRadius: pillButton(),
-                    backgroundColor: ui().c.surface,
-                    boxShadow: `inset 0 0 0 1px ${hair()}`,
-                  }}
-                >
-                  <Glyph name="file" size={12} tone="muted" />
-                  <TT size={12.5}>{file().label}</TT>
-                  <ActionIcon icon="x" label={`Remove ${file().label}`} size={18} onPress={() => removeAttachment(file().key)} />
-                </Row>
-              )}
+              {(file) => {
+                const gone = () => leaving().includes(file().key);
+                return (
+                  <Reveal>
+                    <Row
+                      gap={6}
+                      style={{
+                        height: 26,
+                        paddingLeft: 8,
+                        paddingRight: 4,
+                        borderRadius: pillButton(),
+                        backgroundColor: ui().c.surface,
+                        boxShadow: `inset 0 0 0 1px ${hair()}`,
+                        opacity: gone() ? 0 : 1,
+                        transform: [{ translateY: gone() ? -3 : 0 }],
+                        transitionProperty: "opacity, transform",
+                        transitionDuration: ui().motion.exit,
+                        transitionTimingFunction: ui().motion.ease,
+                      }}
+                    >
+                      <Glyph name="file" size={12} tone="muted" />
+                      <TT size={12.5}>{file().label}</TT>
+                      <ActionIcon icon="x" label={`Remove ${file().label}`} size={18} onPress={() => removeAttachment(file().key)} />
+                    </Row>
+                  </Reveal>
+                );
+              }}
             </Each>
           </Row>
         </If>
 
         <Input
           value={text()}
-          onChange={(e) => text.set(e.value)}
+          onChange={(e) => {
+            text.set(e.value);
+            props.onChange?.(e.value);
+          }}
           placeholder={listening() ? "Listening…" : props.placeholder ?? "Ask the design agent, or attach a frame"}
           multiline
           accessibilityLabel="Message"
@@ -1154,6 +1279,11 @@ export interface AnswerVersion {
 export interface AnswerActionBarProps {
   question?: string;
   versions?: AnswerVersion[];
+  reasons?: string[];
+  onCopy?: (text: string) => void;
+  onRegenerate?: (versionIndex: number) => void;
+  onVersionChange?: (versionIndex: number) => void;
+  onRate?: (rating: "up" | "down" | null, reason?: string) => void;
 }
 
 const BAR_VERSIONS: AnswerVersion[] = [
@@ -1193,7 +1323,8 @@ function Waveform(props: { playing: boolean; color: string }) {
 }
 
 export function AnswerActionBar(props: AnswerActionBarProps = {}) {
-  const versions = props.versions ?? BAR_VERSIONS;
+  const versions = props.versions?.length ? props.versions : BAR_VERSIONS;
+  const reasons = props.reasons ?? BAR_REASONS;
   const at = signal(0);
   const ratings = signal<Record<number, "up" | "down">>({});
   const rating = () => ratings()[at()] ?? null;
@@ -1222,22 +1353,29 @@ export function AnswerActionBar(props: AnswerActionBarProps = {}) {
 
   const goVersion = (next: number) => {
     const last = versions.length - 1;
-    at.set(Math.max(0, Math.min(last, next)));
+    const target = Math.max(0, Math.min(last, next));
+    at.set(target);
     reading.set("idle");
     elapsed.set(0);
     reason.set("");
+    props.onVersionChange?.(target);
   };
   const regenerate = () => {
     spin.update((n) => n + 1);
     reading.set("idle");
     elapsed.set(0);
-    at.update((n) => (n + 1) % versions.length);
+    const next = (at() + 1) % versions.length;
+    at.set(next);
+    props.onRegenerate?.(next);
+    props.onVersionChange?.(next);
   };
   const copy = () => {
-    Clipboard.writeText(current().text);
+    const value = current().text;
+    Clipboard.writeText(value);
     copied.set(true);
     clearTimeout(copyTimer);
     copyTimer = setTimeout(() => copied.set(false), 1500);
+    props.onCopy?.(value);
   };
   const rate = (r: "up" | "down") => {
     const next = rating() === r ? null : r;
@@ -1248,6 +1386,12 @@ export function AnswerActionBar(props: AnswerActionBarProps = {}) {
       return copyOf;
     });
     if (next !== "down") reason.set("");
+    props.onRate?.(next, next === "down" ? reason() || undefined : undefined);
+  };
+  const toggleReason = (r: string) => {
+    const next = reason() === r ? "" : r;
+    reason.set(next);
+    props.onRate?.("down", next || undefined);
   };
   const toggleRead = () => {
     if (reading() === "playing") reading.set("paused");
@@ -1364,12 +1508,11 @@ export function AnswerActionBar(props: AnswerActionBarProps = {}) {
         </If>
       </Row>
 
-      <If when={rating() === "down"}>
-        <Reveal>
+      <Fold open={rating() === "down"}>
           <Col gap={8} style={{ paddingVertical: 2 }}>
             <TT size={13} weight={500}>What was off?</TT>
             <Row gap={6} wrap>
-              <Each of={BAR_REASONS} key="index">
+              <Each of={reasons} key="index">
                 {(r) => {
                   const on = () => reason() === r();
                   return (
@@ -1377,7 +1520,7 @@ export function AnswerActionBar(props: AnswerActionBarProps = {}) {
                       role="button"
                       focusable
                       accessibilityState={{ pressed: on() }}
-                      onPress={() => reason.set(on() ? "" : r())}
+                      onPress={() => toggleReason(r())}
                       style={{
                         height: 24,
                         paddingHorizontal: 9,
@@ -1403,8 +1546,7 @@ export function AnswerActionBar(props: AnswerActionBarProps = {}) {
               </Row>
             </If>
           </Col>
-        </Reveal>
-      </If>
+      </Fold>
     </Col>
   );
 }
@@ -1423,6 +1565,9 @@ const RV_VERSIONS = [
 export interface ResponseVersionsProps {
   prompt?: string;
   versions?: string[];
+  onVersionChange?: (versionIndex: number) => void;
+  onRegenerate?: (versionIndex: number) => void;
+  onCopy?: (text: string) => void;
 }
 
 export function ResponseVersions(props: ResponseVersionsProps = {}) {
@@ -1449,6 +1594,7 @@ export function ResponseVersions(props: ResponseVersionsProps = {}) {
     dir.set(next > at() ? 1 : -1);
     at.set(next);
     phase.set("out");
+    props.onVersionChange?.(next);
     later(reduceMotion() ? 0 : 150, () => {
       shown.set(next);
       phase.set("in");
@@ -1461,12 +1607,16 @@ export function ResponseVersions(props: ResponseVersionsProps = {}) {
     regens.update((n) => n + 1);
     status.set("Writing a new version");
     later(1200, () => status.set(`${versions.length} versions · regenerated ${regens()}×`));
-    move(at() === versions.length - 1 ? 0 : at() + 1);
+    const next = at() === versions.length - 1 ? 0 : at() + 1;
+    props.onRegenerate?.(next);
+    move(next);
   };
   const copy = () => {
-    Clipboard.writeText(versions[shown()] ?? "");
+    const value = versions[shown()] ?? "";
+    Clipboard.writeText(value);
     copied.set(true);
     later(1500, () => copied.set(false));
+    props.onCopy?.(value);
   };
   const tx = () => (phase() === "out" ? -dir() * 22 : phase() === "in" ? dir() * 22 : 0);
   const opacity = () => (phase() === "out" ? 0 : 1);
@@ -1481,7 +1631,7 @@ export function ResponseVersions(props: ResponseVersionsProps = {}) {
             transform: [{ translateX: tx() }],
             opacity: opacity(),
             transitionProperty: "transform, opacity",
-            transitionDuration: phase() === "idle" ? ui().motion.base : ui().motion.exit,
+            transitionDuration: reduceMotion() ? 0 : phase() === "idle" ? ui().motion.base : ui().motion.exit,
             transitionTimingFunction: ui().motion.ease,
           }}
         >
@@ -1541,7 +1691,12 @@ const MODELS: ModelOption[] = [
   { id: "haiku", name: "Haiku 4.5", mark: "H", color: "#00a23d", note: "Fast and cheap for small edits", speed: 5, quality: 3, cost: 1 },
   { id: "opus", name: "Opus 4.5", mark: "O", color: "#7c4dff", note: "Deepest reasoning for hard problems", speed: 2, quality: 5, cost: 5 },
 ];
-const EFFORTS = [
+export interface ModelEffort {
+  label: string;
+  detail: string;
+}
+
+const EFFORTS: ModelEffort[] = [
   { label: "Off", detail: "Answers straight away" },
   { label: "Low", detail: "Up to 2k thinking tokens" },
   { label: "Medium", detail: "Up to 8k thinking tokens" },
@@ -1568,52 +1723,35 @@ function Meter(props: { value: number; selected: boolean }) {
   );
 }
 
-/** The picker's panel, settled out of the trigger's flow so opening it never
- * moves the row it belongs to. */
-function PickerShell(props: { children: JSX.Element }) {
-  const motion = createMotion({
-    initial: { opacity: 0, scale: 0.96 },
-    enter: {
-      keyframes: { opacity: [0, 1], scale: [0.96, 1] },
-      duration: ui().motion.base,
-      easing: Easing.bezier(0.34, 1.3, 0.64, 1),
-    },
-  });
-  return (
-    <View
-      style={{
-        position: "absolute", bottom: 42, right: 0, width: 360, maxWidth: "100%", zIndex: 40,
-        transformOrigin: "bottom right",
-        ...motion.style,
-      }}
-    >
-      {props.children}
-    </View>
-  );
-}
-
 export interface ModelPickerProps {
   models?: ModelOption[];
+  efforts?: ModelEffort[];
   defaultModel?: string;
+  defaultEffort?: number;
+  onModelChange?: (model: ModelOption) => void;
+  onEffortChange?: (effort: ModelEffort, index: number) => void;
 }
 
 export function ModelPicker(props: ModelPickerProps = {}) {
   const models = props.models ?? MODELS;
+  const efforts = props.efforts ?? EFFORTS;
   const open = signal(true);
-  const model = signal(props.defaultModel ?? "sonnet");
-  const effort = signal(2);
-  const picked = () => models.find((m) => m.id === model()) ?? models[0];
-  const effortOption = () => EFFORTS[effort()] ?? EFFORTS[2];
+  const model = signal(props.defaultModel ?? models[0]?.id ?? "sonnet");
+  const effort = signal(Math.max(0, Math.min(efforts.length - 1, props.defaultEffort ?? 2)));
+  const picked = () => models.find((m) => m.id === model()) ?? models[0] ?? MODELS[0];
+  const effortOption = () => efforts[effort()] ?? efforts[0] ?? EFFORTS[2];
   const pick = (id: string) => {
     model.set(id);
     open.set(false);
+    const found = models.find((m) => m.id === id);
+    if (found) props.onModelChange?.(found);
   };
 
   return (
     <Col gap={10} style={{ width: "100%", maxWidth: 420, alignSelf: "center" }}>
       <View style={{ position: "relative" }}>
       <If when={open()}>
-        <PickerShell>
+        <PopShell style={{ bottom: 42, right: 0, width: 360, maxWidth: "100%" }}>
           <Panel pad={6} elevation="pop" radius={ui().r.card} style={{ width: "100%" }}>
             <Row gap={10} style={{ paddingHorizontal: 10, paddingTop: 6, paddingBottom: 2 }}>
               <View style={{ width: 20 }} />
@@ -1685,14 +1823,17 @@ export function ModelPicker(props: ModelPickerProps = {}) {
               </Col>
             </Row>
             <Row gap={2} style={{ padding: 2, borderRadius: pillButton(), backgroundColor: ui().c.chip, alignSelf: "flex-start" }}>
-              <Each of={EFFORTS} key={(e) => e.label}>
+              <Each of={efforts} key={(e) => e.label}>
                 {(e, i) => (
                   <View
                     role="button"
                     accessibilityLabel={e().label}
                     accessibilityState={{ selected: effort() === i() }}
                     focusable
-                    onPress={() => effort.set(i())}
+                    onPress={() => {
+                      effort.set(i());
+                      props.onEffortChange?.(e(), i());
+                    }}
                     style={{
                       height: 26,
                       paddingHorizontal: 11,
@@ -1713,7 +1854,7 @@ export function ModelPicker(props: ModelPickerProps = {}) {
               </Each>
             </Row>
           </Panel>
-        </PickerShell>
+        </PopShell>
       </If>
 
       <Row align="center">
@@ -1815,9 +1956,22 @@ function fileBytes(bytes: number) {
   return bytes > 1_000_000 ? (bytes / 1_000_000).toFixed(1) + " MB" : Math.max(1, Math.round(bytes / 1000)) + " KB";
 }
 
-export function AttachmentTray() {
-  const files = signal<TrayFile[]>(TRAY_FILES);
+export interface AttachmentTrayProps {
+  files?: TrayFile[];
+  autoUpload?: boolean;
+  composerPlaceholder?: string;
+  onAdd?: (files: TrayFile[]) => void;
+  onRemove?: (file: TrayFile) => void;
+  onSend?: (text: string) => void;
+}
+
+export function AttachmentTray(props: AttachmentTrayProps = {}) {
+  const files = signal<TrayFile[]>(props.files ?? TRAY_FILES);
+  const leaving = signal<string[]>([]);
+  let exitTimers: number[] = [];
+  let noteSeq = 1;
   effect(() => {
+    if (props.autoUpload === false) return;
     const id = setInterval(() => {
       files.update((list) => {
         let changed = false;
@@ -1831,16 +1985,39 @@ export function AttachmentTray() {
     }, 180);
     return () => clearInterval(id);
   });
+  effect(() => () => {
+    for (const id of exitTimers) clearTimeout(id);
+  });
 
   const readable = () => files().filter((f) => f.progress >= 100).length;
   const addSample = () => {
+    let added: TrayFile[] = [];
     files.update((list) => {
-      if (list.length === 0) return TRAY_FILES;
+      if (list.length === 0) {
+        added = props.files?.length ? props.files : TRAY_FILES;
+        return added;
+      }
       if (list.length >= 5) return list;
-      return [...list, { id: `note-${list.length}`, name: "interview-notes.md", size: 12_000, progress: 0 }];
+      const file = { id: `note-${noteSeq++}`, name: "interview-notes.md", size: 12_000, progress: 0 };
+      added = [file];
+      return [...list, file];
     });
+    if (added.length > 0) props.onAdd?.(added);
   };
-  const remove = (id: string) => files.update((list) => list.filter((f) => f.id !== id));
+  const finishRemove = (file: TrayFile) => {
+    files.update((list) => list.filter((f) => f.id !== file.id));
+    leaving.update((list) => list.filter((id) => id !== file.id));
+    props.onRemove?.(file);
+  };
+  const remove = (file: TrayFile) => {
+    if (leaving().includes(file.id)) return;
+    if (reduceMotion()) {
+      finishRemove(file);
+      return;
+    }
+    leaving.update((list) => [...list, file.id]);
+    exitTimers.push(setTimeout(() => finishRemove(file), ui().motion.exit));
+  };
 
   return (
     <Col gap={14} style={{ width: "100%", maxWidth: 430, alignSelf: "center" }}>
@@ -1890,8 +2067,21 @@ export function AttachmentTray() {
             <Each of={files()} key={(f) => f.id}>
               {(file) => {
                 const kind = fileKind(file().name);
+                const gone = () => leaving().includes(file().id);
                 return (
-                  <Row gap={10} style={{ paddingVertical: 6, paddingHorizontal: 2 }}>
+                  <Reveal>
+                  <Row
+                    gap={10}
+                    style={{
+                      paddingVertical: 6,
+                      paddingHorizontal: 2,
+                      opacity: gone() ? 0 : 1,
+                      transform: [{ translateY: gone() ? -3 : 0 }],
+                      transitionProperty: "opacity, transform",
+                      transitionDuration: ui().motion.exit,
+                      transitionTimingFunction: ui().motion.ease,
+                    }}
+                  >
                     <View
                       style={{
                         width: 30,
@@ -1925,7 +2115,7 @@ export function AttachmentTray() {
                               transform: [{ scaleX: file().progress / 100 }],
                               transformOrigin: "left",
                               transitionProperty: "transform",
-                              transitionDuration: 180,
+                              transitionDuration: reduceMotion() ? 0 : 180,
                               transitionTimingFunction: "linear",
                             }}
                           />
@@ -1950,8 +2140,9 @@ export function AttachmentTray() {
                         <Glyph name="check" size={10} color={ui().c.surface} />
                       </View>
                     </If>
-                    <ActionIcon icon="x" label={`Remove ${file().name}`} onPress={() => remove(file().id)} />
+                    <ActionIcon icon="x" label={`Remove ${file().name}`} onPress={() => remove(file())} />
                   </Row>
+                  </Reveal>
                 );
               }}
             </Each>
@@ -1969,17 +2160,19 @@ export function AttachmentTray() {
         </Col>
       </Panel>
 
-      <CompactComposer />
+      <CompactComposer placeholder={props.composerPlaceholder} onSend={props.onSend} />
     </Col>
   );
 }
 
-function CompactComposer() {
+function CompactComposer(props: { placeholder?: string; onSend?: (text: string) => void }) {
   const text = signal("");
   const chip = signal(true);
   const sent = signal(false);
   const send = () => {
-    if (!text().trim()) return;
+    const value = text().trim();
+    if (!value) return;
+    props.onSend?.(value);
     text.set("");
     sent.set(true);
     setTimeout(() => sent.set(false), 1800);
@@ -2016,9 +2209,9 @@ function CompactComposer() {
         <Input
           value={text()}
           onChange={(e) => text.set(e.value)}
-          placeholder="Ask about these files"
+          placeholder={props.placeholder ?? "Ask about these files"}
           onSubmit={send}
-          accessibilityLabel="Ask about these files"
+          accessibilityLabel={props.placeholder ?? "Ask about these files"}
           style={{
             flex: 1,
             fontFamily: ui().sans,
@@ -2082,20 +2275,40 @@ function CheckBoxMark(props: { on: boolean }) {
         transitionDuration: ui().motion.fast,
       }}
     >
-      <If when={props.on}>
+      <View
+        style={{
+          opacity: props.on ? 1 : 0,
+          transform: [{ scale: props.on ? 1 : 0.7 }],
+          transitionProperty: "opacity, transform",
+          transitionDuration: reduceMotion() ? 0 : ui().motion.fast,
+          transitionTimingFunction: ui().motion.easePop,
+        }}
+      >
         <Glyph name="check" size={11} color={ui().c.onAccent} />
-      </If>
+      </View>
     </View>
   );
 }
 
+export interface FeedbackSubmission {
+  rating: "up" | "down" | null;
+  reasons: string[];
+  note: string;
+}
+
 export interface FeedbackSheetProps {
   answer?: string;
+  reasons?: string[];
+  defaultRating?: "up" | "down" | null;
+  defaultOpen?: boolean;
+  onRatingChange?: (rating: "up" | "down" | null) => void;
+  onSubmit?: (feedback: FeedbackSubmission) => void;
 }
 
 export function FeedbackSheet(props: FeedbackSheetProps = {}) {
-  const rating = signal<"up" | "down" | null>(null);
-  const open = signal(false);
+  const reasons = props.reasons ?? FB_REASONS;
+  const rating = signal<"up" | "down" | null>(props.defaultRating ?? null);
+  const open = signal(props.defaultOpen ?? props.defaultRating === "down");
   const picked = signal<string[]>([]);
   const note = signal("");
   const sending = signal(false);
@@ -2105,22 +2318,28 @@ export function FeedbackSheet(props: FeedbackSheetProps = {}) {
     picked.update((list) => (list.includes(reason) ? list.filter((r) => r !== reason) : [...list, reason]));
   };
   const up = () => {
-    rating.set(rating() === "up" ? null : "up");
+    const next = rating() === "up" ? null : "up";
+    rating.set(next);
     open.set(false);
+    props.onRatingChange?.(next);
   };
   const down = () => {
     const on = rating() !== "down";
-    rating.set(on ? "down" : null);
+    const next = on ? "down" : null;
+    rating.set(next);
     open.set(on);
     if (!on) picked.set([]);
+    props.onRatingChange?.(next);
   };
   const send = () => {
     if (!shouldSend() || sending()) return;
+    const feedback: FeedbackSubmission = { rating: rating(), reasons: picked(), note: note().trim() };
     sending.set(true);
     setTimeout(() => {
       sending.set(false);
       open.set(false);
       sent.set(true);
+      props.onSubmit?.(feedback);
     }, 750);
   };
   const again = () => {
@@ -2129,6 +2348,7 @@ export function FeedbackSheet(props: FeedbackSheetProps = {}) {
     picked.set([]);
     note.set("");
     sent.set(false);
+    props.onRatingChange?.(null);
   };
 
   return (
@@ -2163,14 +2383,13 @@ export function FeedbackSheet(props: FeedbackSheetProps = {}) {
         </If>
       </Row>
 
-      <If when={open()}>
-        <Reveal>
+      <Fold open={open()}>
           <Panel pad={16} elevation="card">
             <Col gap={10}>
               <TT size={13.5} weight={500}>What went wrong?</TT>
 
               <View style={{ display: "flex", flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                <Each of={FB_REASONS} key="index">
+                <Each of={reasons} key="index">
                   {(reason) => {
                     const on = () => picked().includes(reason());
                     return (
@@ -2233,6 +2452,7 @@ export function FeedbackSheet(props: FeedbackSheetProps = {}) {
                       open.set(false);
                       rating.set(null);
                       picked.set([]);
+                      props.onRatingChange?.(null);
                     }}
                   >
                     Cancel
@@ -2244,8 +2464,7 @@ export function FeedbackSheet(props: FeedbackSheetProps = {}) {
               </View>
             </Col>
           </Panel>
-        </Reveal>
-      </If>
+      </Fold>
 
       <If when={sent()}>
         <Reveal>

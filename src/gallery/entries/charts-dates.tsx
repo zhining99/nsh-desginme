@@ -20,7 +20,16 @@ export const chartsDatesEntries: ComponentEntry[] = [
     hint: "Hover or tap a point for the readout; switch 7d, 30d or 90d to watch the line draw in.",
     code: `import { LineChart } from "./designme";
 
-<LineChart title="Active editors" />`,
+<LineChart
+  title="Active editors"
+  height={170}
+  initialRange="30d"
+  ranges={[
+    { key: "7d", label: "7d", labels: week, current: weekNow, previous: weekBefore },
+    { key: "30d", label: "30d", labels: month, current: monthNow, previous: monthBefore },
+  ]}
+  onRangeChange={(range) => setRange(range.key)}
+/>`,
     tags: ["chart", "canvas", "live"],
     stageHeight: 360,
   },
@@ -37,6 +46,11 @@ export const chartsDatesEntries: ComponentEntry[] = [
   name="Northwind"
   segment="Mid-market, Asia Pacific"
   period="30 days"
+  score={74}
+  previousScore={79}
+  factors={factors}
+  initialOpen="billing"
+  onNudge={() => sendNudge()}
 />`,
     tags: ["score", "gauge", "account"],
     stageHeight: 500,
@@ -50,7 +64,17 @@ export const chartsDatesEntries: ComponentEntry[] = [
     hint: "Pick a card; its sparkline draws in and the detail line follows.",
     code: `import { StatCards } from "./designme";
 
-<StatCards />`,
+<StatCards
+  title="Workspace"
+  period="Last 30 days"
+  stats={[
+    { label: "Agent runs", value: 1284, delta: 12.4, points: [42, 48, 44, 55, 63, 72, 81, 88], icon: "activity" },
+    { label: "Hours saved", value: 342, delta: 8.1, points: [24, 28, 31, 34, 37, 42, 46], icon: "clock" },
+    { label: "Success rate", value: 97, suffix: "%", delta: 0.6, points: [88, 90, 92, 94, 96, 97], icon: "check-circle" },
+  ]}
+  initialSelected={0}
+  onSelect={(index, stat) => setSelected(stat.label)}
+/>`,
     tags: ["numbers", "sparkline", "canvas"],
     stageHeight: 300,
   },
@@ -63,7 +87,14 @@ export const chartsDatesEntries: ComponentEntry[] = [
     hint: "Pick a start and an end, change the time, then Apply. The field folds the calendar away.",
     code: `import { DatePicker } from "./designme";
 
-<DatePicker initialMonth={{ y: 2026, m: 11 }} />`,
+<DatePicker
+  initialMonth={{ y: 2026, m: 11 }}
+  initialStart={{ y: 2026, m: 11, d: 7 }}
+  initialEnd={{ y: 2026, m: 11, d: 11 }}
+  initialTime="10:00 AM"
+  onChange={(range) => setRange(range)}
+  onApply={(range) => schedule(range)}
+/>`,
     tags: ["calendar", "range", "form"],
     stageHeight: 480,
   },
@@ -81,7 +112,9 @@ export const chartsDatesEntries: ComponentEntry[] = [
     code: `import { SegmentedControl } from "./designme";
 
 <SegmentedControl
-  options={[{ label: "Day" }, { label: "Week" }, { label: "Month" }]}
+  options={[{ label: "Day" }, { label: "Week", count: 12 }, { label: "Month" }]}
+  initial={1}
+  label="Calendar view"
   onChange={(index) => setView(index)}
 />`,
     tags: ["switch", "tabs", "counts"],
@@ -96,7 +129,20 @@ export const chartsDatesEntries: ComponentEntry[] = [
     hint: "Pick a day, then press an event for its time, people and Join.",
     code: `import { EventCalendar } from "./designme";
 
-<EventCalendar title="Dec 14 – 18, 2026" />`,
+<EventCalendar
+  title="Dec 14 – 18, 2026"
+  days={[
+    { date: 14, weekday: "Mon" },
+    { date: 15, weekday: "Tue" },
+    { date: 16, weekday: "Wed", today: true },
+  ]}
+  events={events}
+  initialDay={2}
+  now={11.33}
+  onDayChange={(index) => setDay(index)}
+  onEventSelect={(event) => setSelected(event)}
+  onJoin={(event) => join(event.id)}
+/>`,
     tags: ["calendar", "week", "events"],
     stageHeight: 430,
   },
@@ -114,6 +160,12 @@ export const chartsDatesEntries: ComponentEntry[] = [
   date="Wed, Dec 16"
   start="10:30"
   end="11:15"
+  statusLabel="Live · 33 min left"
+  people={people}
+  agenda={agenda}
+  initialRsvp="going"
+  onRsvpChange={(rsvp) => setRsvp(rsvp)}
+  onJoin={() => join()}
 />`,
     tags: ["meeting", "rsvp", "join"],
     stageHeight: 400,

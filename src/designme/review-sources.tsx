@@ -90,8 +90,8 @@ function FoldArea(props: { open: boolean; children: JSX.Element; style?: StylePr
 
 /* ================================================================ Plan review */
 
-type StepState = "run" | "retry" | "done";
-interface PlanStep {
+export type StepState = "run" | "retry" | "done";
+export interface PlanStep {
   id: string;
   text: string;
   skipped?: boolean;
@@ -101,6 +101,28 @@ interface PlanStep {
   detail?: string;
   open?: boolean;
   comments: { who: string; text: string }[];
+}
+
+export type PlanReviewPhase = "review" | "running" | "done";
+export type PlanReviewAction =
+  | "approve"
+  | "stop"
+  | "see-changes"
+  | "ask-changes"
+  | "add-step"
+  | "toggle-comments"
+  | "skip-step"
+  | "edit-step"
+  | "reply";
+
+export interface PlanReviewProps {
+  title?: string;
+  steps?: PlanStep[];
+  initialPhase?: PlanReviewPhase;
+  onChange?: (steps: PlanStep[]) => void;
+  onApprove?: (steps: PlanStep[]) => void;
+  onStop?: () => void;
+  onAction?: (action: PlanReviewAction, steps: PlanStep[]) => void;
 }
 
 const PLAN: PlanStep[] = [
@@ -123,10 +145,11 @@ const STEP_DONE: Record<string, string> = {
 };
 
 /** A plan the agent proposes: tick steps in or out, edit them, discuss a step, then approve. */
-export function PlanReview(props: { title?: string }) {
-  const steps = signal<PlanStep[]>(PLAN.map((step) => ({ ...step, comments: step.comments.map((c) => ({ ...c })) })));
-  const phase = signal<"review" | "running" | "done">("review");
-  const note = signal("Click a step to edit it");
+export function PlanReview(props: PlanReviewProps) {
+  const baseSteps = props.steps ?? PLAN;
+  const steps = signal<PlanStep[]>(baseSteps.map((step) => ({ ...step, comments: step.comments.map((c) => ({ ...c })) })));
+  const phase = signal<PlanReviewPhase>(props.initialPhase ?? "review");
+  const note = signal(phase() === "review" ? "Click a step to edit it" : "");
   const meta = signal("");
   const elapsed = signal(0);
   const stopped = signal(false);
@@ -139,6 +162,28 @@ export function PlanReview(props: { title?: string }) {
 
   const update = (id: string, change: Partial<PlanStep>) => {
     steps.update((list) => list.map((s) => (s.id === id ? { ...s, ...change } : s)));
+  };
+
+  const emit = (action: PlanReviewAction) => {
+    untracked(() => props.onAction?.(action, steps()));
+  };
+
+  const changed = (action: PlanReviewAction) => {
+    untracked(() => {
+      props.onChange?.(steps());
+      props.onAction?.(action, steps());
+    });
+  };
+
+  const saveEdit = (step: PlanStep) => {
+    const text = draft().trim();
+    if (!text) return;
+    update(step.id, {
+      text,
+      editing: false,
+      edited: text !== (baseSteps.find((p) => p.id === step.id)?.text ?? text),
+    });
+    changed("edit-step");
   };
 
   effect(() => {
@@ -218,6 +263,8 @@ export function PlanReview(props: { title?: string }) {
     meta.set("0:00");
     note.set("");
     phase.set("running");
+    untracked(() => props.onApprove?.(steps()));
+    changed("approve");
   };
 
   const stop = () => {
@@ -226,6 +273,8 @@ export function PlanReview(props: { title?: string }) {
     phase.set("done");
     note.set("Stopped, progress kept");
     meta.set(clock(elapsed()));
+    untracked(() => props.onStop?.());
+    emit("stop");
   };
 
   const appendReply = (id: string) => {
@@ -235,6 +284,7 @@ export function PlanReview(props: { title?: string }) {
       list.map((s) => (s.id === id ? { ...s, comments: [...s.comments, { who: "Y", text }] } : s)),
     );
     reply.set("");
+    changed("reply");
   };
 
   return (
@@ -256,10 +306,11 @@ export function PlanReview(props: { title?: string }) {
 
       <Col gap={0} style={{ marginTop: 10, marginHorizontal: -8 }}>
         <Each of={steps()} key={(s) => s.id}>
-          {(step) => {
+          {(step, index) => {
             const s = step();
             const n = () => steps().filter((x) => !x.skipped).findIndex((x) => x.id === s.id) + 1;
             return (
+              <Reveal delay={staggerDelay(index())}>
               <View
                 style={{
                   paddingHorizontal: 8,
@@ -286,6 +337,9 @@ export function PlanReview(props: { title?: string }) {
                       alignItems: "center",
                       justifyContent: "center",
                       flexShrink: 0,
+                      transitionProperty: "background-color",
+                      transitionDuration: ui().motion.fast,
+                      transitionTimingFunction: ui().motion.ease,
                     }}
                   >
                     {s.state === "run" ? (
@@ -302,29 +356,23 @@ export function PlanReview(props: { title?: string }) {
                   </View>
                   <Col gap={0} style={{ flex: 1, minWidth: 0 }}>
                     {s.editing ? (
+                      <Reveal>
                       <Row gap={6}>
                         <Field
                           value={draft()}
                           onChange={draft.set}
-                          onSubmit={() => {
-                            const text = draft().trim();
-                            if (!text) return;
-                            update(s.id, { text, editing: false, edited: text !== PLAN.find((p) => p.id === s.id)?.text });
-                          }}
+                          onSubmit={() => saveEdit(s)}
                           style={{ flex: 1, minHeight: 32 }}
                         />
                         <Pill
                           size="sm"
                           variant="soft"
-                          onPress={() => {
-                            const text = draft().trim();
-                            if (!text) return;
-                            update(s.id, { text, editing: false, edited: text !== PLAN.find((p) => p.id === s.id)?.text });
-                          }}
+                          onPress={() => saveEdit(s)}
                         >
                           Save
                         </Pill>
                       </Row>
+                      </Reveal>
                     ) : (
                       <Row gap={6} style={{ alignItems: "baseline" }}>
                         <T
@@ -341,6 +389,9 @@ export function PlanReview(props: { title?: string }) {
                             cursor: phase() === "review" ? "text" : undefined,
                             textDecorationLine: s.skipped ? "line-through" : "none",
                             color: s.state === "run" ? ui().c.accentFg : ui().c.fg,
+                            transitionProperty: "color",
+                            transitionDuration: ui().motion.fast,
+                            transitionTimingFunction: ui().motion.ease,
                           }}
                         >
                           {s.text}{" "}
@@ -357,12 +408,18 @@ export function PlanReview(props: { title?: string }) {
                       icon="message"
                       size={26}
                       label={s.open ? "Hide comments" : "Show comments"}
-                      onPress={() => update(s.id, { open: !s.open })}
+                      onPress={() => {
+                        update(s.id, { open: !s.open });
+                        emit("toggle-comments");
+                      }}
                     />
                     <Checkbox
                       checked={!s.skipped}
                       label={s.skipped ? "Include step" : "Skip step"}
-                      onChange={() => update(s.id, { skipped: !s.skipped })}
+                      onChange={() => {
+                        update(s.id, { skipped: !s.skipped });
+                        changed("skip-step");
+                      }}
                       style={{ marginHorizontal: 4 }}
                     />
                   </Row>
@@ -382,11 +439,13 @@ export function PlanReview(props: { title?: string }) {
                     >
                       <Col gap={7}>
                         <Each of={s.comments} key={(c, i) => i}>
-                          {(comment) => (
+                          {(comment, commentIndex) => (
+                            <Reveal delay={staggerDelay(commentIndex())}>
                             <Row gap={7} style={{ alignItems: "flex-start" }}>
                               <Avatar initials={comment().who} size={18} color={comment().who === "Y" ? "l" : "b"} />
                               <T size={11.5} tone="fg2" style={{ flex: 1 }}>{comment().text}</T>
                             </Row>
+                            </Reveal>
                           )}
                         </Each>
                         <Row gap={6}>
@@ -403,6 +462,7 @@ export function PlanReview(props: { title?: string }) {
                     </View>
                 </FoldArea>
               </View>
+              </Reveal>
             );
           }}
         </Each>
@@ -418,8 +478,19 @@ export function PlanReview(props: { title?: string }) {
             const id = "s" + steps().length;
             steps.update((list) => [...list, { id, text: "New step", comments: [], editing: true }]);
             draft.set("New step");
+            changed("add-step");
           }}
-          style={{ marginTop: 2, marginHorizontal: -8, paddingHorizontal: 8, height: 30, borderRadius: ui().r.sm, cursor: "pointer" }}
+          style={{
+            marginTop: 2,
+            marginHorizontal: -8,
+            paddingHorizontal: 8,
+            height: 30,
+            borderRadius: ui().r.sm,
+            cursor: "pointer",
+            transitionProperty: "background-color",
+            transitionDuration: ui().motion.fast,
+            transitionTimingFunction: ui().motion.ease,
+          }}
           hoverStyle={{ backgroundColor: ui().c.row }}
         >
           <Icon name="plus" size={13} tone="muted" />
@@ -434,13 +505,13 @@ export function PlanReview(props: { title?: string }) {
           </T>
           {phase() === "review" ? (
             <>
-              <Pill size="sm" variant="ghost" onPress={() => note.set("Tell the agent what to change in chat")}>Ask for changes</Pill>
+              <Pill size="sm" variant="ghost" onPress={() => { note.set("Tell the agent what to change in chat"); emit("ask-changes"); }}>Ask for changes</Pill>
               <Pill size="sm" variant="primary" onPress={approve}>Approve plan</Pill>
             </>
           ) : phase() === "running" ? (
             <Pill size="sm" variant="ghost" icon="stop" onPress={stop}>Stop</Pill>
           ) : (
-            <Pill size="sm" variant="line" icon="eye" onPress={() => note.set("Opening every change…")}>See changes</Pill>
+            <Pill size="sm" variant="line" icon="eye" onPress={() => { note.set("Opening every change…"); emit("see-changes"); }}>See changes</Pill>
           )}
         </Row>
       </View>
@@ -450,8 +521,32 @@ export function PlanReview(props: { title?: string }) {
 
 /* ================================================================ Permission gate */
 
-type PermissionStatus = "asking" | "allowed" | "denied";
-interface Scope { key: string; label: string; detail: string; risk?: string }
+export type PermissionStatus = "asking" | "allowed" | "denied";
+export interface Scope { key: string; label: string; detail: string; risk?: string }
+export interface PermissionDuration { value: string; detail: string }
+export interface PermissionGateState {
+  selected: string[];
+  duration: string;
+  status: PermissionStatus;
+  remaining: number;
+}
+export type PermissionAction = "toggle-scope" | "set-duration" | "allow" | "deny" | "revoke" | "undo";
+
+export interface PermissionGateProps {
+  title?: string;
+  description?: string;
+  scopes?: Scope[];
+  durations?: PermissionDuration[];
+  initialSelected?: string[];
+  initialDuration?: string;
+  initialStatus?: PermissionStatus;
+  expiresIn?: number;
+  onAllow?: (selection: { scopes: string[]; duration: string }) => void;
+  onDeny?: () => void;
+  onRevoke?: () => void;
+  onChange?: (state: PermissionGateState) => void;
+  onAction?: (action: PermissionAction, state: PermissionGateState) => void;
+}
 
 const SCOPES: Scope[] = [
   { key: "files", label: "Files", detail: "Read and write the pricing project" },
@@ -466,12 +561,37 @@ const DURATIONS = [
 ];
 
 /** The agent asks before it acts: choose scopes and a duration, then allow or decline. */
-export function PermissionGate() {
-  const picked = signal<string[]>([]);
-  const status = signal<PermissionStatus>("asking");
-  const duration = signal("Session");
+export function PermissionGate(props: PermissionGateProps) {
+  const scopes = props.scopes ?? SCOPES;
+  const durations = props.durations ?? DURATIONS;
+  const expiresIn = props.expiresIn ?? 30;
+  const picked = signal<string[]>(
+    (props.initialSelected ?? []).filter((key) => scopes.some((scope) => scope.key === key)),
+  );
+  const status = signal<PermissionStatus>(props.initialStatus ?? "asking");
+  const duration = signal(
+    props.initialDuration
+      ?? durations.find((d) => d.value === "Session")?.value
+      ?? durations[0]?.value
+      ?? "Session",
+  );
   const menu = signal(false);
-  const remaining = signal(30);
+  const remaining = signal(expiresIn);
+
+  const snapshot = (): PermissionGateState => ({
+    selected: picked(),
+    duration: duration(),
+    status: status(),
+    remaining: remaining(),
+  });
+
+  const notify = (action: PermissionAction) => {
+    const state = snapshot();
+    untracked(() => {
+      props.onChange?.(state);
+      props.onAction?.(action, state);
+    });
+  };
 
   effect(() => {
     if (status() !== "allowed") return;
@@ -480,21 +600,49 @@ export function PermissionGate() {
   });
 
   const toggle = (key: string) => {
-    if (status() !== "asking" || !SCOPES.some((scope) => scope.key === key)) return;
-    picked.update((list) => (list.includes(key) ? list.filter((k) => k !== key) : [...SCOPES.map((s) => s.key).filter((k) => k === key || list.includes(k))]));
+    if (status() !== "asking" || !scopes.some((scope) => scope.key === key)) return;
+    picked.update((list) => (list.includes(key) ? list.filter((k) => k !== key) : [...scopes.map((s) => s.key).filter((k) => k === key || list.includes(k))]));
+    notify("toggle-scope");
+  };
+
+  const setDuration = (value: string) => {
+    if (status() !== "asking") return;
+    duration.set(value);
+    menu.set(false);
+    notify("set-duration");
   };
 
   const allow = () => {
     if (status() !== "asking" || !picked().length) return;
-    remaining.set(30);
+    remaining.set(expiresIn);
     menu.set(false);
     status.set("allowed");
+    untracked(() => props.onAllow?.({ scopes: picked(), duration: duration() }));
+    notify("allow");
   };
 
   const deny = () => {
     if (status() !== "asking") return;
     menu.set(false);
     status.set("denied");
+    untracked(() => props.onDeny?.());
+    notify("deny");
+  };
+
+  const revoke = () => {
+    if (status() !== "allowed") return;
+    status.set("asking");
+    remaining.set(expiresIn);
+    picked.set([]);
+    untracked(() => props.onRevoke?.());
+    notify("revoke");
+  };
+
+  const undo = () => {
+    if (status() !== "denied") return;
+    status.set("asking");
+    picked.set([]);
+    notify("undo");
   };
 
   return (
@@ -502,8 +650,8 @@ export function PermissionGate() {
       <Row gap={12}>
         <MarkTile icon="shield" tone="fg2" />
         <Col gap={0} style={{ flex: 1, minWidth: 0 }}>
-          <T size={14} weight={500}>Allow the agent to edit Figma?</T>
-          <T size={12.5} tone="muted">It needs this to update the pricing frames.</T>
+          <T size={14} weight={500}>{props.title ?? "Allow the agent to edit Figma?"}</T>
+          <T size={12.5} tone="muted">{props.description ?? "It needs this to update the pricing frames."}</T>
         </Col>
         {status() === "allowed" ? (
           <View style={{ width: 6, height: 6, borderRadius: 999, backgroundColor: ui().c.okMark }} />
@@ -511,9 +659,10 @@ export function PermissionGate() {
       </Row>
 
       {status() === "asking" ? (
-        <>
+        <Reveal>
+        <View>
           <Col gap={1} style={{ marginTop: 12, marginHorizontal: -8 }}>
-            <Each of={SCOPES} key={(s) => s.key}>
+            <Each of={scopes} key={(s) => s.key}>
               {(scope) => {
                 const s = scope();
                 const on = picked().includes(s.key);
@@ -554,7 +703,15 @@ export function PermissionGate() {
                 gap={5}
                 onPress={() => { if (status() === "asking") menu.set(!menu()); }}
                 accessibilityState={{ expanded: menu() }}
-                style={{ height: 28, paddingHorizontal: 9, borderRadius: ui().r.pill, cursor: "pointer" }}
+                style={{
+                  height: 28,
+                  paddingHorizontal: 9,
+                  borderRadius: ui().r.pill,
+                  cursor: "pointer",
+                  transitionProperty: "background-color",
+                  transitionDuration: ui().motion.fast,
+                  transitionTimingFunction: ui().motion.ease,
+                }}
                 hoverStyle={{ backgroundColor: ui().c.row }}
               >
                 <T size={12.5} tone="fg2">For {duration().toLowerCase()}</T>
@@ -567,8 +724,10 @@ export function PermissionGate() {
               </Pill>
             </Row>
           </View>
-        </>
+        </View>
+        </Reveal>
       ) : status() === "allowed" ? (
+        <Reveal>
         <Col gap={9} style={{ marginTop: 12 }}>
           <View style={{ borderRadius: ui().r.inner, backgroundColor: ui().c.chip, padding: 10 }}>
             <Row gap={10}>
@@ -582,20 +741,17 @@ export function PermissionGate() {
               <Pill
                 size="sm"
                 variant="line"
-                onPress={() => {
-                  if (status() !== "allowed") return;
-                  status.set("asking");
-                  remaining.set(30);
-                  picked.set([]);
-                }}
+                onPress={revoke}
               >
                 Revoke
               </Pill>
             </Row>
           </View>
-          <ProgressBar value={(remaining() / 30) * 100} height={3} color={ui().c.okMark} />
+          <ProgressBar value={expiresIn > 0 ? (remaining() / expiresIn) * 100 : 0} height={3} color={ui().c.okMark} />
         </Col>
+        </Reveal>
       ) : (
+        <Reveal>
         <Col gap={9} style={{ marginTop: 12 }}>
           <View style={{ borderRadius: ui().r.inner, backgroundColor: ui().c.chip, padding: 10 }}>
             <Row gap={10}>
@@ -604,10 +760,11 @@ export function PermissionGate() {
                 <T size={13.5} weight={500}>The agent will skip these changes</T>
                 <T size={11.5} tone="muted">Nothing was allowed.</T>
               </Col>
-              <Pill size="sm" variant="line" onPress={() => { if (status() === "denied") { status.set("asking"); picked.set([]); } }}>Undo</Pill>
+              <Pill size="sm" variant="line" onPress={undo}>Undo</Pill>
             </Row>
           </View>
         </Col>
+        </Reveal>
       )}
 
       <Fold
@@ -630,7 +787,7 @@ export function PermissionGate() {
           }}
         >
           <T size={10.5} tone="muted" caps style={{ paddingHorizontal: 8, paddingTop: 5, paddingBottom: 4, letterSpacing: 0.6 }}>How long</T>
-          <Each of={DURATIONS} key={(d) => d.value}>
+          <Each of={durations} key={(d) => d.value}>
             {(option) => {
               const d = option();
               const on = duration() === d.value;
@@ -639,9 +796,17 @@ export function PermissionGate() {
                   role="menuitemradio"
                   focusable
                   accessibilityState={{ checked: on }}
-                  onPress={() => { if (status() === "asking") { duration.set(d.value); menu.set(false); } }}
+                  onPress={() => setDuration(d.value)}
                   gap={8}
-                  style={{ minHeight: 34, paddingHorizontal: 8, borderRadius: ui().r.sm, cursor: "pointer" }}
+                  style={{
+                    minHeight: 34,
+                    paddingHorizontal: 8,
+                    borderRadius: ui().r.sm,
+                    cursor: "pointer",
+                    transitionProperty: "background-color",
+                    transitionDuration: ui().motion.fast,
+                    transitionTimingFunction: ui().motion.ease,
+                  }}
                   hoverStyle={{ backgroundColor: ui().c.row }}
                 >
                   <Col gap={0} style={{ flex: 1 }}>
@@ -661,8 +826,19 @@ export function PermissionGate() {
 
 /* ================================================================ Decision prompt */
 
-interface DecisionOption { label: string; detail?: string; recommended?: boolean }
-interface DecisionQuestion { label: string; question: string; options: DecisionOption[] }
+export interface DecisionOption { label: string; detail?: string; recommended?: boolean }
+export interface DecisionQuestion { label: string; question: string; options: DecisionOption[] }
+export interface DecisionPromptProps {
+  questions?: DecisionQuestion[];
+  initialQuestion?: number;
+  initialSelection?: number;
+  startDelayMs?: number;
+  onSelect?: (optionIndex: number, question: DecisionQuestion) => void;
+  onAnswer?: (question: DecisionQuestion, choice: number | null, answers: (number | null)[]) => void;
+  onComplete?: (answers: (number | null)[]) => void;
+  onChange?: (answers: (number | null)[], current: number) => void;
+  onReset?: () => void;
+}
 
 const QUESTIONS: DecisionQuestion[] = [
   {
@@ -685,10 +861,20 @@ const QUESTIONS: DecisionQuestion[] = [
 ];
 
 /** The agent asks a quick question before it starts. Number keys pick, Enter continues. */
-export function DecisionPrompt() {
-  const at = signal(0);
-  const sel = signal(2);
-  const answers = signal<(number | null)[]>([]);
+export function DecisionPrompt(props: DecisionPromptProps) {
+  const questions = props.questions?.length ? props.questions : QUESTIONS;
+  const recommended = (question: DecisionQuestion) => {
+    const index = question.options.findIndex((option) => option.recommended);
+    return index < 0 ? 0 : index;
+  };
+  const initialAt = Math.min(Math.max(props.initialQuestion ?? 0, 0), questions.length - 1);
+  const initialSel = Math.min(
+    Math.max(props.initialSelection ?? recommended(questions[initialAt]), 0),
+    Math.max(0, questions[initialAt].options.length - 1),
+  );
+  const at = signal(initialAt);
+  const sel = signal(initialSel);
+  const answers = signal<(number | null)[]>(Array(initialAt).fill(null));
   const done = signal(false);
   const started = signal(false);
 
@@ -698,35 +884,50 @@ export function DecisionPrompt() {
       started.set(true);
       return;
     }
-    const id = setTimeout(() => started.set(true), 900);
+    const id = setTimeout(() => started.set(true), props.startDelayMs ?? 900);
     return () => clearTimeout(id);
   });
 
-  const current = () => Math.min(Math.max(at(), 0), QUESTIONS.length - 1);
+  const current = () => Math.min(Math.max(at(), 0), questions.length - 1);
   const next = (skipped = false) => {
     if (done()) return;
     const index = current();
     if (answers().length !== index) return;
-    const choice = skipped ? null : Math.min(Math.max(sel(), 0), QUESTIONS[index].options.length - 1);
-    answers.update((list) => [...list.slice(0, index), choice]);
-    if (index >= QUESTIONS.length - 1) {
+    const question = questions[index];
+    const choice = skipped ? null : Math.min(Math.max(sel(), 0), question.options.length - 1);
+    const nextAnswers = [...answers().slice(0, index), choice];
+    answers.set(nextAnswers);
+    untracked(() => props.onAnswer?.(question, choice, nextAnswers));
+    if (index >= questions.length - 1) {
       done.set(true);
+      untracked(() => props.onComplete?.(nextAnswers));
       return;
     }
     at.set(index + 1);
-    const recommended = QUESTIONS[index + 1].options.findIndex((o) => o.recommended);
-    sel.set(recommended < 0 ? 0 : recommended);
+    sel.set(recommended(questions[index + 1]));
+    untracked(() => props.onChange?.(nextAnswers, index + 1));
   };
 
   const reset = () => {
-    at.set(0);
-    sel.set(2);
-    answers.set([]);
+    at.set(initialAt);
+    sel.set(initialSel);
+    answers.set(Array(initialAt).fill(null));
     done.set(false);
     started.set(false);
+    untracked(() => props.onReset?.());
   };
 
-  const q = () => QUESTIONS[current()];
+  const q = () => questions[current()];
+
+  const choose = (index: number) => {
+    if (done()) return;
+    if (sel() === index) {
+      next();
+      return;
+    }
+    sel.set(index);
+    untracked(() => props.onSelect?.(index, q()));
+  };
 
   return (
     <Panel
@@ -745,10 +946,10 @@ export function DecisionPrompt() {
     >
       {done() ? null : (
         <Row gap={8}>
-          <T size={11.5} tone="muted">Question {at() + 1} of {QUESTIONS.length}</T>
+          <T size={11.5} tone="muted">Question {at() + 1} of {questions.length}</T>
           <View style={{ flex: 1 }} />
           <Row gap={3}>
-            <Each of={QUESTIONS} key={(x, i) => i}>
+            <Each of={questions} key={(x, i) => i}>
               {(question, i) => (
                 <View
                   style={{
@@ -768,8 +969,9 @@ export function DecisionPrompt() {
       )}
 
       {done() ? (
+        <Reveal>
         <Col gap={8}>
-          {QUESTIONS.map((question, i) => {
+          {questions.map((question, i) => {
             const answer = answers()[i];
             return (
               <Row gap={8}>
@@ -782,6 +984,7 @@ export function DecisionPrompt() {
             );
           })}
         </Col>
+        </Reveal>
       ) : (
         <Each of={[at()]} key={(i) => i}>
           {() => (
@@ -798,7 +1001,7 @@ export function DecisionPrompt() {
                     role="radio"
                     focusable
                     accessibilityState={{ checked: on }}
-                    onPress={() => (on ? next() : sel.set(i()))}
+                    onPress={() => choose(i())}
                     gap={10}
                     style={{
                       minHeight: 40,
@@ -823,6 +1026,9 @@ export function DecisionPrompt() {
                         alignItems: "center",
                         justifyContent: "center",
                         flexShrink: 0,
+                        transitionProperty: "background-color",
+                        transitionDuration: ui().motion.fast,
+                        transitionTimingFunction: ui().motion.ease,
                       }}
                     >
                       <T size={10.5} mono weight={500} color={on ? ui().c.onAccent : ui().c.fg2} style={{ lineHeight: 20 }}>{i() + 1}</T>
@@ -862,62 +1068,90 @@ export function DecisionPrompt() {
 
 /* ================================================================ Action cards */
 
-interface QuickAction {
+export interface QuickAction {
   id: string;
   title: string;
   detail: string;
-  action: string;
-  done: string;
+  action?: string;
+  done?: string;
   icon: IconName;
-  tone: Tone;
-  bg: string;
+  tone?: Tone;
+  bg?: string;
 }
 
+export interface ActionCardsProps {
+  title?: string;
+  actions?: QuickAction[];
+  initialFinished?: string | null;
+  runDurationMs?: number;
+  settleDurationMs?: number;
+  onAction?: (action: QuickAction) => void;
+  onComplete?: (action: QuickAction) => void;
+  onSettled?: () => void;
+}
+
+type ResolvedQuickAction = QuickAction & { action: string; done: string; tone: Tone; bg: string };
+
 /** What is waiting on a person: a short row of cards, each with an icon and press feedback. */
-export function ActionCards() {
-  const colors = () => {
+export function ActionCards(props: ActionCardsProps) {
+  const actions = (): ResolvedQuickAction[] => {
     const c = ui().c;
-    return [
-      { id: "open", title: "Open file", detail: "src/checkout.tsx", action: "Open file", done: "Opened", icon: "file" as IconName, tone: "pb" as Tone, bg: c.pbBg },
-      { id: "test", title: "Run tests", detail: "42 tests · 6.1s", action: "Run tests", done: "42 passed", icon: "play" as IconName, tone: "pm" as Tone, bg: c.pmBg },
-      { id: "pr", title: "Create PR", detail: "12 files · +184 −62", action: "Create PR", done: "PR #128", icon: "branch" as IconName, tone: "pl" as Tone, bg: c.plBg },
+    const defaults: QuickAction[] = [
+      { id: "open", title: "Open file", detail: "src/checkout.tsx", action: "Open file", done: "Opened", icon: "file", tone: "pb", bg: c.pbBg },
+      { id: "test", title: "Run tests", detail: "42 tests · 6.1s", action: "Run tests", done: "42 passed", icon: "play", tone: "pm", bg: c.pmBg },
+      { id: "pr", title: "Create PR", detail: "12 files · +184 −62", action: "Create PR", done: "PR #128", icon: "branch", tone: "pl", bg: c.plBg },
     ];
+    return (props.actions ?? defaults).map((card) => ({
+      ...card,
+      action: card.action ?? card.title,
+      done: card.done ?? card.title,
+      tone: card.tone ?? "pb",
+      bg: card.bg ?? c.chip,
+    }));
   };
   const active = signal<string | null>(null);
-  const finished = signal<string | null>(null);
+  const finished = signal<string | null>(props.initialFinished ?? null);
 
   const run = (id: string) => {
     if (active()) return;
+    const card = actions().find((item) => item.id === id);
+    if (!card) return;
     finished.set(null);
     active.set(id);
+    untracked(() => props.onAction?.(card));
   };
 
   effect(() => {
     const id = active();
     if (!id) return;
     const timer = setTimeout(() => {
+      const card = actions().find((item) => item.id === id);
       finished.set(id);
       active.set(null);
-    }, 800);
+      if (card) untracked(() => props.onComplete?.(card));
+    }, props.runDurationMs ?? 800);
     return () => clearTimeout(timer);
   });
 
   effect(() => {
     const id = finished();
     if (!id) return;
-    const timer = setTimeout(() => finished.set(null), 2400);
+    const timer = setTimeout(() => {
+      finished.set(null);
+      untracked(() => props.onSettled?.());
+    }, props.settleDurationMs ?? 2400);
     return () => clearTimeout(timer);
   });
 
   return (
     <Col gap={10} style={{ width: "100%", maxWidth: 430 }}>
       <Row>
-        <SectionLabel>Next steps</SectionLabel>
+        <SectionLabel>{props.title ?? "Next steps"}</SectionLabel>
         <View style={{ flex: 1 }} />
-        <T size={11.5} tone="muted">3 waiting</T>
+        <T size={11.5} tone="muted">{actions().length} waiting</T>
       </Row>
       <Row gap={8} align="stretch">
-        <Each of={colors()} key={(card) => card.id}>
+        <Each of={actions()} key={(card) => card.id}>
           {(card) => {
             const c = card();
             const busy = active() === c.id;
@@ -1003,8 +1237,26 @@ export function ActionCards() {
 
 /* ================================================================ Inline text diff */
 
-interface DiffPart { text: string; mark?: boolean }
-interface DiffChange { id: string; from: DiffPart[]; to: DiffPart[]; fromNo: string; toNo: string }
+export interface DiffPart { text: string; mark?: boolean }
+export interface DiffChange { id: string; from: DiffPart[]; to: DiffPart[]; fromNo: string; toNo: string }
+export type DiffDecision = "accepted" | "rejected";
+export interface DiffContextLine { no: string; text: string }
+export interface DiffState { collapsed: boolean; decisions: Record<string, DiffDecision> }
+
+export interface InlineTextDiffProps {
+  fileName?: string;
+  changes?: DiffChange[];
+  contextBefore?: DiffContextLine;
+  contextAfter?: DiffContextLine;
+  savedTo?: string;
+  initialCollapsed?: boolean;
+  initialDecisions?: Record<string, DiffDecision>;
+  onDecision?: (changeId: string, decision: DiffDecision, decisions: Record<string, DiffDecision>) => void;
+  onDecideAll?: (decision: DiffDecision, decisions: Record<string, DiffDecision>) => void;
+  onToggle?: (collapsed: boolean) => void;
+  onReset?: () => void;
+  onChange?: (state: DiffState) => void;
+}
 
 const CHANGES: DiffChange[] = [
   {
@@ -1024,20 +1276,50 @@ const CHANGES: DiffChange[] = [
 ];
 
 /** The agent's edits to a file, as a unified diff: accept or reject each change, and fold the hunk away. */
-export function InlineTextDiff() {
-  const collapsed = signal(false);
-  const decisions = signal<Record<string, "accepted" | "rejected">>({});
+export function InlineTextDiff(props: InlineTextDiffProps) {
+  const changes = props.changes ?? CHANGES;
+  const contextBefore = props.contextBefore ?? { no: "40", text: 'if (user.plan === "annual") {' };
+  const contextAfter = props.contextAfter ?? { no: "46", text: "}" };
+  const collapsed = signal(props.initialCollapsed ?? false);
+  const decisions = signal<Record<string, DiffDecision>>({ ...props.initialDecisions });
 
-  const left = () => CHANGES.filter((c) => !decisions()[c.id]).length;
-  const accepted = () => CHANGES.filter((c) => decisions()[c.id] === "accepted").length;
-  const decide = (id: string, value: "accepted" | "rejected") => {
+  const snapshot = (): DiffState => ({ collapsed: collapsed(), decisions: decisions() });
+  const notify = () => untracked(() => props.onChange?.(snapshot()));
+
+  const left = () => changes.filter((c) => !decisions()[c.id]).length;
+  const accepted = () => changes.filter((c) => decisions()[c.id] === "accepted").length;
+  const decide = (id: string, value: DiffDecision) => {
     if (decisions()[id]) return;
-    decisions.update((list) => ({ ...list, [id]: value }));
+    const next = { ...decisions(), [id]: value };
+    decisions.set(next);
+    untracked(() => {
+      props.onDecision?.(id, value, next);
+      props.onChange?.({ collapsed: collapsed(), decisions: next });
+    });
   };
 
-  const decideAll = (value: "accepted" | "rejected") => {
+  const decideAll = (value: DiffDecision) => {
     if (left() === 0) return;
-    decisions.set(Object.fromEntries(CHANGES.map((c) => [c.id, value])));
+    const next = Object.fromEntries(changes.map((c) => [c.id, value]));
+    decisions.set(next);
+    untracked(() => {
+      props.onDecideAll?.(value, next);
+      props.onChange?.({ collapsed: collapsed(), decisions: next });
+    });
+  };
+
+  const toggle = () => {
+    const next = !collapsed();
+    collapsed.set(next);
+    untracked(() => props.onToggle?.(next));
+    notify();
+  };
+
+  const reset = () => {
+    if (left() !== 0) return;
+    decisions.set({});
+    untracked(() => props.onReset?.());
+    notify();
   };
 
   const code = (part: DiffPart, kind: "from" | "to", active: boolean) => (
@@ -1090,13 +1372,13 @@ export function InlineTextDiff() {
         <Row gap={9}>
           <MarkTile icon="file" tone="fg2" size={30} />
           <Col gap={0} style={{ flex: 1, minWidth: 0 }}>
-            <T size={13.5} weight={500}>checkout.tsx</T>
-            {left() === CHANGES.length ? (
+            <T size={13.5} weight={500}>{props.fileName ?? "checkout.tsx"}</T>
+            {left() === changes.length ? (
               <T size={11.5} tone="muted">{left()} changes to review</T>
             ) : left() ? (
-              <T size={11.5} tone="muted">{left()} of {CHANGES.length} left</T>
+              <T size={11.5} tone="muted">{left()} of {changes.length} left</T>
             ) : (
-              <T size={11.5} tone="muted">{accepted()} accepted, {CHANGES.length - accepted()} rejected</T>
+              <T size={11.5} tone="muted">{accepted()} accepted, {changes.length - accepted()} rejected</T>
             )}
           </Col>
           {left() > 0 ? (
@@ -1109,7 +1391,7 @@ export function InlineTextDiff() {
               </Pill>
             </Row>
           ) : (
-            <Pill size="sm" variant="line" onPress={() => { if (left() === 0) decisions.set({}); }}>Reset</Pill>
+            <Pill size="sm" variant="line" onPress={reset}>Reset</Pill>
           )}
         </Row>
       </View>
@@ -1117,7 +1399,7 @@ export function InlineTextDiff() {
       <Row
         role="button"
         focusable
-        onPress={() => collapsed.set(!collapsed())}
+        onPress={toggle}
         accessibilityState={{ expanded: !collapsed() }}
         gap={6}
         style={{
@@ -1128,41 +1410,48 @@ export function InlineTextDiff() {
           borderBottomWidth: collapsed() ? 0 : 1,
           borderColor: ui().c.line,
           cursor: "pointer",
+          transitionProperty: "background-color, border-color",
+          transitionDuration: ui().motion.fast,
+          transitionTimingFunction: ui().motion.ease,
         }}
         hoverStyle={{ backgroundColor: ui().c.row }}
       >
         <Icon name={collapsed() ? "chevron-right" : "chevron-down"} size={11} tone="muted" />
         <T size={11.5} tone="fg2">{collapsed() ? "Show hunk" : "Collapse hunk"}</T>
         <View style={{ flex: 1 }} />
-        <T size={11} tone="muted" mono>+2 −2</T>
+        <T size={11} tone="muted" mono>{`+${changes.length} −${changes.length}`}</T>
       </Row>
 
       <FoldArea open={!collapsed()}>
           <View style={{ paddingVertical: 6 }}>
             <Row style={{ minHeight: 20, paddingHorizontal: 8 }}>
-              <T size={10} mono tone="faint" style={{ width: 22, lineHeight: 20, textAlign: "right" }}>40</T>
-              <T size={11.5} mono tone="muted" style={{ paddingLeft: 16, lineHeight: 20 }}>if (user.plan === "annual") {"{"}</T>
+              <T size={10} mono tone="faint" style={{ width: 22, lineHeight: 20, textAlign: "right" }}>{contextBefore.no}</T>
+              <T size={11.5} mono tone="muted" style={{ paddingLeft: 16, lineHeight: 20 }}>{contextBefore.text}</T>
             </Row>
-            <Each of={CHANGES} key={(c) => c.id}>
+            <Each of={changes} key={(c) => c.id}>
               {(change) => {
                 const c = change();
                 const d = decisions()[c.id];
                 if (d === "accepted") {
                   return (
-                    <Row style={{ minHeight: 20, paddingHorizontal: 8 }}>
-                      <T size={10} mono tone="faint" style={{ width: 22, lineHeight: 20, textAlign: "right" }}>{c.toNo}</T>
-                      <T size={11.5} mono tone="muted" style={{ paddingLeft: 16, lineHeight: 20 }}>{c.to.map((p) => p.text)}</T>
-                      <Icon name="check" size={11} tone="ok" style={{ marginLeft: 6 }} />
-                    </Row>
+                    <Reveal>
+                      <Row style={{ minHeight: 20, paddingHorizontal: 8 }}>
+                        <T size={10} mono tone="faint" style={{ width: 22, lineHeight: 20, textAlign: "right" }}>{c.toNo}</T>
+                        <T size={11.5} mono tone="muted" style={{ paddingLeft: 16, lineHeight: 20 }}>{c.to.map((p) => p.text)}</T>
+                        <Icon name="check" size={11} tone="ok" style={{ marginLeft: 6 }} />
+                      </Row>
+                    </Reveal>
                   );
                 }
                 if (d === "rejected") {
                   return (
-                    <Row style={{ minHeight: 20, paddingHorizontal: 8 }}>
-                      <T size={10} mono tone="faint" style={{ width: 22, lineHeight: 20, textAlign: "right" }}>{c.fromNo}</T>
-                      <T size={11.5} mono tone="muted" style={{ paddingLeft: 16, lineHeight: 20, textDecorationLine: "line-through" }}>{c.from.map((p) => p.text)}</T>
-                      <Icon name="x" size={11} tone="muted" style={{ marginLeft: 6 }} />
-                    </Row>
+                    <Reveal>
+                      <Row style={{ minHeight: 20, paddingHorizontal: 8 }}>
+                        <T size={10} mono tone="faint" style={{ width: 22, lineHeight: 20, textAlign: "right" }}>{c.fromNo}</T>
+                        <T size={11.5} mono tone="muted" style={{ paddingLeft: 16, lineHeight: 20, textDecorationLine: "line-through" }}>{c.from.map((p) => p.text)}</T>
+                        <Icon name="x" size={11} tone="muted" style={{ marginLeft: 6 }} />
+                      </Row>
+                    </Reveal>
                   );
                 }
                 return (
@@ -1174,8 +1463,8 @@ export function InlineTextDiff() {
               }}
             </Each>
             <Row style={{ minHeight: 20, paddingHorizontal: 8 }}>
-              <T size={10} mono tone="faint" style={{ width: 22, lineHeight: 20, textAlign: "right" }}>46</T>
-              <T size={11.5} mono tone="muted" style={{ paddingLeft: 16, lineHeight: 20 }}>{"}"}</T>
+              <T size={10} mono tone="faint" style={{ width: 22, lineHeight: 20, textAlign: "right" }}>{contextAfter.no}</T>
+              <T size={11.5} mono tone="muted" style={{ paddingLeft: 16, lineHeight: 20 }}>{contextAfter.text}</T>
             </Row>
           </View>
       </FoldArea>
@@ -1184,7 +1473,7 @@ export function InlineTextDiff() {
         <Row gap={6}>
           {left() === 0 ? <Icon name="check-circle" size={12} tone="ok" /> : <LiveDot color={ui().c.warnMark} />}
           {left() === 0 ? (
-            <T size={11.5} tone="ok">All changes decided. Saved to Pricing v4.</T>
+              <T size={11.5} tone="ok">All changes decided. Saved to {props.savedTo ?? "Pricing v4"}.</T>
           ) : (
             <T size={11.5} tone="muted">Pick a change to accept or reject it.</T>
           )}
@@ -1196,7 +1485,20 @@ export function InlineTextDiff() {
 
 /* ================================================================ Terminal stream */
 
-interface TermLine { text: string; tone: "cmd" | "out" | "ok" | "dim" | "warn" }
+export interface TermLine { text: string; tone: "cmd" | "out" | "ok" | "dim" | "warn" }
+export type TerminalState = "running" | "stopped" | "passed";
+export interface TerminalStreamProps {
+  cwd?: string;
+  lines?: TermLine[];
+  initialShown?: number;
+  intervalMs?: number;
+  passedLabel?: string;
+  onCopy?: (text: string) => void;
+  onStop?: () => void;
+  onRun?: () => void;
+  onLine?: (line: TermLine, index: number) => void;
+  onComplete?: (lines: TermLine[]) => void;
+}
 
 const TERM_LINES: TermLine[] = [
   { text: "$ npm run build", tone: "cmd" },
@@ -1231,7 +1533,16 @@ function TermControl(props: { icon: IconName; label: string; onPress: () => void
       focusable
       gap={5}
       onPress={props.onPress}
-      style={{ height: 26, paddingHorizontal: 8, borderRadius: ui().r.pill, backgroundColor: "rgba(255,255,255,0.07)", cursor: "pointer" }}
+      style={{
+        height: 26,
+        paddingHorizontal: 8,
+        borderRadius: ui().r.pill,
+        backgroundColor: "rgba(255,255,255,0.07)",
+        cursor: "pointer",
+        transitionProperty: "background-color, opacity",
+        transitionDuration: ui().motion.fast,
+        transitionTimingFunction: ui().motion.ease,
+      }}
       hoverStyle={{ backgroundColor: "rgba(255,255,255,0.14)" }}
       activeStyle={{ opacity: 0.7 }}
     >
@@ -1242,9 +1553,11 @@ function TermControl(props: { icon: IconName; label: string; onPress: () => void
 }
 
 /** A compact dark terminal: a command streams its log, a cursor blinks, and Stop and Copy sit in the header. */
-export function TerminalStream(props: { cwd?: string }) {
-  const shown = signal(2);
-  const running = signal(true);
+export function TerminalStream(props: TerminalStreamProps) {
+  const lines = props.lines ?? TERM_LINES;
+  const initialShown = Math.min(Math.max(props.initialShown ?? 2, 0), lines.length);
+  const shown = signal(initialShown);
+  const running = signal(initialShown < lines.length);
   const stopped = signal(false);
   const copied = signal(false);
   const elapsed = signal(0);
@@ -1252,16 +1565,25 @@ export function TerminalStream(props: { cwd?: string }) {
   effect(() => {
     if (!running()) return;
     if (reduceMotion()) {
-      shown.set(TERM_LINES.length);
+      const from = untracked(shown);
+      lines.forEach((line, index) => {
+        if (index >= from) untracked(() => props.onLine?.(line, index));
+      });
+      shown.set(lines.length);
       running.set(false);
+      untracked(() => props.onComplete?.(lines));
       return;
     }
     const id = setInterval(() => {
       const n = shown();
-      if (n >= TERM_LINES.length) return;
+      if (n >= lines.length) return;
       shown.set(n + 1);
-      if (n + 1 >= TERM_LINES.length) running.set(false);
-    }, 470);
+      untracked(() => props.onLine?.(lines[n], n));
+      if (n + 1 >= lines.length) {
+        running.set(false);
+        untracked(() => props.onComplete?.(lines));
+      }
+    }, props.intervalMs ?? 470);
     return () => clearInterval(id);
   });
 
@@ -1279,29 +1601,33 @@ export function TerminalStream(props: { cwd?: string }) {
 
   const copy = () => {
     if (copied()) return;
-    Clipboard.writeText(TERM_LINES.map((l) => l.text).join("\n"));
+    const text = lines.map((l) => l.text).join("\n");
+    Clipboard.writeText(text);
     copied.set(true);
+    untracked(() => props.onCopy?.(text));
   };
 
   const stopRun = () => {
     if (!running() || stopped()) return;
     running.set(false);
     stopped.set(true);
+    untracked(() => props.onStop?.());
   };
 
   const restart = () => {
-    if (running()) return;
-    shown.set(2);
+    if (running() || !lines.length) return;
+    shown.set(initialShown >= lines.length ? 0 : initialShown);
     elapsed.set(0);
     stopped.set(false);
     copied.set(false);
     running.set(true);
+    untracked(() => props.onRun?.());
   };
 
-  const state = () => (running() ? "running" : stopped() ? "stopped" : "passed");
-  const commandsRun = () => TERM_LINES.slice(0, shown()).filter((line) => line.tone === "cmd").length;
+  const state = (): TerminalState => (running() ? "running" : stopped() ? "stopped" : "passed");
+  const commandsRun = () => lines.slice(0, shown()).filter((line) => line.tone === "cmd").length;
   const visible = () =>
-    TERM_LINES.slice(0, shown())
+    lines.slice(0, shown())
       .map((line, index) => ({ line, index }))
       .slice(-7);
 
@@ -1338,7 +1664,7 @@ export function TerminalStream(props: { cwd?: string }) {
           ) : stopped() ? (
             <T size={11} mono color={TERM.red}>Stopped</T>
           ) : (
-            <T size={11} mono color={TERM.green}>Passed · 6.1s</T>
+            <T size={11} mono color={TERM.green}>Passed · {props.passedLabel ?? "6.1s"}</T>
           )}
         </Row>
         <View style={{ flex: 1 }} />
@@ -1410,11 +1736,11 @@ export function TerminalStream(props: { cwd?: string }) {
       >
         <Icon name={state() === "passed" ? "check-circle" : stopped() ? "alert" : "activity"} size={12} color={state() === "passed" ? TERM.green : stopped() ? TERM.red : TERM.dim} />
         {state() === "running" ? (
-          <T size={11} mono color={TERM.dim} accessibilityLiveRegion="polite">Streaming {shown()} of {TERM_LINES.length} lines</T>
+          <T size={11} mono color={TERM.dim} accessibilityLiveRegion="polite">Streaming {shown()} of {lines.length} lines</T>
         ) : stopped() ? (
           <T size={11} mono color={TERM.dim} accessibilityLiveRegion="polite">Stopped after {commandsRun()} {commandsRun() === 1 ? "command" : "commands"}</T>
         ) : (
-          <T size={11} mono color={TERM.dim} accessibilityLiveRegion="polite">Ran 2 commands in 6.1s</T>
+          <T size={11} mono color={TERM.dim} accessibilityLiveRegion="polite">Ran {commandsRun()} {commandsRun() === 1 ? "command" : "commands"} in {props.passedLabel ?? "6.1s"}</T>
         )}
         <View style={{ flex: 1 }} />
         {copied() ? (
@@ -1429,19 +1755,49 @@ export function TerminalStream(props: { cwd?: string }) {
 
 /* ================================================================ Citation hover card */
 
-interface CitationSource {
+export interface CitationQuotePart { text: string; mark?: boolean }
+export interface CitationSource {
   mark: string;
   color: string;
   ink: string;
   site: string;
   title: string;
-  quote: { text: string; mark?: boolean }[];
+  quote: CitationQuotePart[];
   meta: string;
 }
+export interface CitationSegment { text?: string; cite?: number }
+export type CitationParagraph = CitationSegment[];
+
+export interface CitationHoverCardProps {
+  paragraphs?: CitationParagraph[];
+  sources?: CitationSource[];
+  initialOpen?: number;
+  initialOpened?: boolean;
+  hideDelayMs?: number;
+  openedResetMs?: number;
+  emptyHint?: string;
+  onOpenChange?: (index: number) => void;
+  onOpenSource?: (source: CitationSource, index: number) => void;
+}
+
+const ANSWER: CitationParagraph[] = [
+  [
+    { text: "Teams that show the annual price first see higher paid conversion" },
+    { cite: 1 },
+    { text: ", and the effect is stronger when the monthly price stays visible beside it" },
+    { cite: 2 },
+    { text: "." },
+  ],
+  [
+    { text: "Your own data shows the same pattern since the September update" },
+    { cite: 3 },
+    { text: "." },
+  ],
+];
 
 /** An answer with numbered citations; pointing at or focusing one opens its source card. */
-export function CitationHoverCard() {
-  const sources = (): CitationSource[] => [
+export function CitationHoverCard(props: CitationHoverCardProps) {
+  const sources = (): CitationSource[] => props.sources ?? [
     {
       mark: "B",
       color: ui().c.pb,
@@ -1482,24 +1838,33 @@ export function CitationHoverCard() {
       meta: "Your file",
     },
   ];
-
-  const open = signal(0);
-  const opened = signal(false);
+  const paragraphs = props.paragraphs ?? ANSWER;
+  const open = signal(props.initialOpen ?? 0);
+  const opened = signal(props.initialOpened ?? false);
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
   const cancelHide = () => {
     if (hideTimer) clearTimeout(hideTimer);
     hideTimer = undefined;
   };
+  const currentOpen = () => {
+    const index = open();
+    return index >= 0 && index < sources().length ? index : -1;
+  };
+  const setOpen = (index: number) => {
+    if (open() === index) return;
+    open.set(index);
+    untracked(() => props.onOpenChange?.(index));
+  };
   const scheduleHide = () => {
     cancelHide();
-    hideTimer = setTimeout(() => open.set(-1), 160);
+    hideTimer = setTimeout(() => setOpen(-1), props.hideDelayMs ?? 160);
   };
 
   effect(() => () => cancelHide());
 
   effect(() => {
     if (!opened()) return;
-    const id = setTimeout(() => opened.set(false), 1400);
+    const id = setTimeout(() => opened.set(false), props.openedResetMs ?? 1400);
     return () => clearTimeout(id);
   });
 
@@ -1509,20 +1874,20 @@ export function CitationHoverCard() {
       <View
         role="button"
         focusable
-        accessibilityLabel={`Source ${n}: ${sources()[i].title}`}
-        onPress={() => { cancelHide(); open.set(open() === i ? -1 : i); }}
-        onMouseEnter={() => { cancelHide(); open.set(i); }}
+        accessibilityLabel={`Source ${n}: ${sources()[i]?.title ?? ""}`}
+        onPress={() => { cancelHide(); setOpen(currentOpen() === i ? -1 : i); }}
+        onMouseEnter={() => { cancelHide(); setOpen(i); }}
         onMouseLeave={scheduleHide}
-        onFocus={() => { cancelHide(); open.set(i); }}
+        onFocus={() => { cancelHide(); setOpen(i); }}
         onBlur={scheduleHide}
-        onKeyDown={(e) => { if (e.key === "Escape") open.set(-1); }}
+        onKeyDown={(e) => { if (e.key === "Escape") setOpen(-1); }}
         style={{
           minWidth: 18,
           height: 18,
           paddingHorizontal: 5,
           marginHorizontal: 2,
           borderRadius: ui().r.xs,
-          backgroundColor: open() === i ? ui().c.accentBg : ui().c.chip,
+          backgroundColor: currentOpen() === i ? ui().c.accentBg : ui().c.chip,
           alignItems: "center",
           justifyContent: "center",
           cursor: "pointer",
@@ -1532,39 +1897,32 @@ export function CitationHoverCard() {
         }}
         hoverStyle={{ backgroundColor: ui().c.accentBg }}
       >
-        <T size={10.5} weight={500} color={open() === i ? ui().c.accentFg : ui().c.fg2} style={{ lineHeight: 18 }}>{n}</T>
+        <T size={10.5} weight={500} color={currentOpen() === i ? ui().c.accentFg : ui().c.fg2} style={{ lineHeight: 18 }}>{n}</T>
       </View>
     );
   };
 
   const segment = (text: string) => <T size={13} style={{ lineHeight: 20 }}>{text}</T>;
-  const source = () => sources()[Math.max(0, open())];
+  const source = () => sources()[Math.max(0, currentOpen())];
 
   return (
     <View style={{ width: "100%", maxWidth: 410, position: "relative", minHeight: 280 }}>
       <Col gap={2}>
-        <Row gap={0} wrap>
-          {segment("Teams that show the annual price first see higher paid conversion")}
-          {cite(1)}
-          {segment(", and the effect is stronger when the monthly price stays visible beside it")}
-          {cite(2)}
-          {segment(".")}
-        </Row>
-        <Row gap={0} wrap>
-          {segment("Your own data shows the same pattern since the September update")}
-          {cite(3)}
-          {segment(".")}
-        </Row>
+        {paragraphs.map((paragraph) => (
+          <Row gap={0} wrap>
+            {paragraph.map((part) => (part.cite === undefined ? segment(part.text ?? "") : cite(part.cite)))}
+          </Row>
+        ))}
       </Col>
 
       <View
         onMouseEnter={cancelHide}
         onMouseLeave={scheduleHide}
-        onKeyDown={(e) => { if (e.key === "Escape") open.set(-1); }}
+        onKeyDown={(e) => { if (e.key === "Escape") setOpen(-1); }}
         style={{ position: "absolute", left: 0, right: 0, top: 74, zIndex: 30 }}
       >
-        {open() >= 0 ? (
-          <Each of={[open()]} key={(i) => i}>
+        {currentOpen() >= 0 ? (
+          <Each of={[currentOpen()]} key={(i) => i}>
             {() => (
               <Reveal>
                 <View style={{ width: "100%", maxWidth: 320 }}>
@@ -1608,8 +1966,18 @@ export function CitationHoverCard() {
                         role="button"
                         focusable
                         gap={4}
-                        onPress={() => { if (!opened()) opened.set(true); }}
-                        style={{ cursor: "pointer" }}
+                        onPress={() => {
+                          if (!opened()) opened.set(true);
+                          const index = currentOpen();
+                          if (index >= 0) untracked(() => props.onOpenSource?.(sources()[index], index));
+                        }}
+                        style={{
+                          cursor: "pointer",
+                          transitionProperty: "opacity",
+                          transitionDuration: ui().motion.fast,
+                          transitionTimingFunction: ui().motion.ease,
+                        }}
+                        hoverStyle={{ opacity: 0.75 }}
                       >
                         {opened() ? (
                           <T size={11.5} weight={500} tone="accentFg">Opened</T>
@@ -1626,7 +1994,7 @@ export function CitationHoverCard() {
           </Each>
         ) : (
           <View style={{ height: 52, borderRadius: ui().r.card, backgroundColor: ui().c.wash, boxShadow: `inset 0 0 0 1px ${ui().c.line}`, alignItems: "center", justifyContent: "center" }}>
-            <T size={11.5} tone="muted">Hover or focus a citation to see its source.</T>
+            <T size={11.5} tone="muted">{props.emptyHint ?? "Hover or focus a citation to see its source."}</T>
           </View>
         )}
       </View>
@@ -1636,7 +2004,21 @@ export function CitationHoverCard() {
 
 /* ================================================================ Source stack */
 
-interface StackSource { kind: string; title: string; host: string; relevance: number; mark: string; color: string; ink: string }
+export interface StackSource { kind: string; title: string; host: string; relevance: number; mark: string; color: string; ink: string }
+export interface StackFilter { value: string; label: string }
+export interface SourceStackProps {
+  summary?: string;
+  sources?: StackSource[];
+  filters?: StackFilter[];
+  initialSelected?: number;
+  initialFilter?: string;
+  initialOpened?: boolean;
+  autoOpen?: boolean;
+  autoOpenDelayMs?: number;
+  onSelect?: (source: StackSource, index: number) => void;
+  onFilterChange?: (filter: string) => void;
+  onOpenChange?: (opened: boolean) => void;
+}
 
 const STACK: StackSource[] = [
   { kind: "web", title: "Baymard: pricing page UX", host: "baymard.com", relevance: 0.92, mark: "B", color: "#126fe6", ink: "#ffffff" },
@@ -1646,7 +2028,7 @@ const STACK: StackSource[] = [
   { kind: "web", title: "Stripe billing docs", host: "stripe.com", relevance: 0.66, mark: "S", color: "#c6107e", ink: "#ffffff" },
 ];
 
-const FILTERS = [
+const FILTERS: StackFilter[] = [
   { value: "all", label: "All" },
   { value: "web", label: "Web" },
   { value: "file", label: "Files" },
@@ -1654,38 +2036,57 @@ const FILTERS = [
 ];
 
 /** Everything the agent read as a small stack of source cards; hover fans them out, a card opens the list. */
-export function SourceStack() {
+export function SourceStack(props: SourceStackProps) {
+  const sources = () => props.sources ?? STACK;
+  const filters = () => props.filters ?? FILTERS;
   const hovered = signal(false);
-  const selected = signal(0);
-  const opened = signal(false);
-  const filter = signal("all");
+  const selected = signal(
+    Math.min(Math.max(props.initialSelected ?? 0, 0), Math.max(0, (props.sources ?? STACK).length - 1)),
+  );
+  const opened = signal(props.initialOpened ?? false);
+  const filter = signal(props.initialFilter ?? "all");
   const interacted = signal(false);
+
+  const setOpened = (value: boolean) => {
+    if (opened() === value) return;
+    opened.set(value);
+    untracked(() => props.onOpenChange?.(value));
+  };
+
+  const setFilter = (value: string) => {
+    if (filter() === value) return;
+    filter.set(value);
+    untracked(() => props.onFilterChange?.(value));
+  };
 
   effect(() => {
     if (interacted()) return;
+    if (props.autoOpen === false) return;
     if (reduceMotion()) {
-      opened.set(true);
+      setOpened(true);
       return;
     }
-    const id = setTimeout(() => opened.set(true), 900);
+    const id = setTimeout(() => setOpened(true), props.autoOpenDelayMs ?? 900);
     return () => clearTimeout(id);
   });
 
   const fanned = () => hovered() || opened();
-  const items = () => STACK.filter((s) => filter() === "all" || s.kind === filter());
+  const items = () => sources().filter((s) => filter() === "all" || s.kind === filter());
 
   const select = (i: number) => {
-    if (!Number.isInteger(i) || i < 0 || i >= STACK.length) return;
+    if (!Number.isInteger(i) || i < 0 || i >= sources().length) return;
     selected.set(i);
+    untracked(() => props.onSelect?.(sources()[i], i));
   };
 
   const pick = (i: number) => {
-    if (!Number.isInteger(i) || i < 0 || i >= STACK.length) return;
+    if (!Number.isInteger(i) || i < 0 || i >= sources().length) return;
     interacted.set(true);
-    if (selected() === i) opened.set(!opened());
+    if (selected() === i) setOpened(!opened());
     else {
       selected.set(i);
-      opened.set(true);
+      setOpened(true);
+      untracked(() => props.onSelect?.(sources()[i], i));
     }
   };
 
@@ -1696,11 +2097,11 @@ export function SourceStack() {
       onMouseLeave={() => hovered.set(false)}
     >
       <T size={12.5} tone="fg2" style={{ lineHeight: 19, marginBottom: 10 }}>
-        Annual plans convert about 18% better when the monthly price is shown crossed out next to them.
+        {props.summary ?? "Annual plans convert about 18% better when the monthly price is shown crossed out next to them."}
       </T>
 
       <View style={{ height: 88, position: "relative" }}>
-        <Each of={STACK.slice(0, 3)} key={(s) => s.title}>
+        <Each of={sources().slice(0, 3)} key={(s) => s.title}>
           {(source, i) => {
             const s = source();
             const on = selected() === i();
@@ -1760,13 +2161,22 @@ export function SourceStack() {
           role="button"
           focusable
           gap={5}
-          onPress={() => { interacted.set(true); opened.set(!opened()); }}
+          onPress={() => { interacted.set(true); setOpened(!opened()); }}
           accessibilityState={{ expanded: opened() }}
-          style={{ height: 28, paddingHorizontal: 9, borderRadius: ui().r.pill, backgroundColor: ui().c.chip, cursor: "pointer" }}
+          style={{
+            height: 28,
+            paddingHorizontal: 9,
+            borderRadius: ui().r.pill,
+            backgroundColor: ui().c.chip,
+            cursor: "pointer",
+            transitionProperty: "background-color",
+            transitionDuration: ui().motion.fast,
+            transitionTimingFunction: ui().motion.ease,
+          }}
           hoverStyle={{ backgroundColor: ui().c.hover }}
         >
           <Row gap={-5} style={{ paddingLeft: 5 }}>
-            {STACK.slice(0, 3).map((s) => (
+            {sources().slice(0, 3).map((s) => (
               <View
                 style={{
                   width: 18,
@@ -1782,7 +2192,7 @@ export function SourceStack() {
               </View>
             ))}
           </Row>
-          <T size={11.5} tone="fg2">{`${STACK.length} sources`}</T>
+          <T size={11.5} tone="fg2">{`${sources().length} sources`}</T>
           <Icon name="chevron-down" size={10} tone="muted" />
         </Row>
         <View style={{ flex: 1 }} />
@@ -1799,11 +2209,11 @@ export function SourceStack() {
               <Row gap={6} wrap>
                 <T size={10.5} tone="muted" caps style={{ letterSpacing: 0.6 }}>Sources</T>
                 <View style={{ flex: 1 }} />
-                <Each of={FILTERS} key={(f) => f.value}>
+                <Each of={filters()} key={(f) => f.value}>
                   {(option) => {
                     const f = option();
                     return (
-                      <Chip size="sm" active={filter() === f.value} onPress={() => filter.set(f.value)}>
+                      <Chip size="sm" active={filter() === f.value} onPress={() => setFilter(f.value)}>
                         {f.label}
                       </Chip>
                     );
@@ -1811,10 +2221,11 @@ export function SourceStack() {
                 </Each>
               </Row>
               <Each of={items()} key={(s) => s.title}>
-                {(source) => {
+                {(source, index) => {
                   const s = source();
-                  const i = STACK.findIndex((x) => x.title === s.title);
+                  const i = sources().findIndex((x) => x.title === s.title);
                   return (
+                    <Reveal delay={staggerDelay(index())}>
                     <Row
                       role="button"
                       focusable
@@ -1858,6 +2269,7 @@ export function SourceStack() {
                         onPress={() => select(i)}
                       />
                     </Row>
+                    </Reveal>
                   );
                 }}
               </Each>

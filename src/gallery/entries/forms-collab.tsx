@@ -19,9 +19,9 @@ export const formsCollabEntries: ComponentEntry[] = [
     description: "Quiet labels on hover, with shortcuts and a richer preview card.",
     demo: TooltipDemo,
     hint: "Hover a tool, or press it, then point the tip to another side.",
-    code: `import { Tooltip } from "./designme";
+    code: `import { Tooltip, IconButton } from "./designme";
 
-<Tooltip label="Ask the agent" kbd="⌘J" placement="top" open>
+<Tooltip label="Ask the agent" kbd="⌘J" placement="top" offset={8} arrow open>
   <IconButton icon="spark" label="Ask the agent" />
 </Tooltip>`,
     tags: ["hover", "shortcut", "placement"],
@@ -37,8 +37,14 @@ export const formsCollabEntries: ComponentEntry[] = [
     code: `import { SearchInput } from "./designme";
 
 <SearchInput
+  items={[
+    { label: "Pricing audit", source: "Figma", icon: "layers" },
+    { label: "Discount rules", source: "Notion", icon: "file" },
+  ]}
   recent={["pricing", "discount rules"]}
+  placeholder="Search frames and docs"
   shortcut="⌘K"
+  onSelect={(item) => open(item)}
 />`,
     tags: ["search", "filter", "recent"],
     stageHeight: 330,
@@ -52,7 +58,12 @@ export const formsCollabEntries: ComponentEntry[] = [
     hint: "Leave a field empty to see the checks, or let the agent draft it.",
     code: `import { Form } from "./designme";
 
-<Form title="New project brief" />`,
+<Form
+  title="New project brief"
+  roles={["Designer", "Engineer", "Product manager"]}
+  defaultValues={{ plan: "Team", notify: true }}
+  onSubmit={(values) => createProject(values)}
+/>`,
     tags: ["validation", "draft", "fields"],
     stageHeight: 430,
   },
@@ -71,6 +82,8 @@ export const formsCollabEntries: ComponentEntry[] = [
   title="Scheduled maintenance"
   description="Designme is read-only on Oct 27, 02:00–04:00 UTC."
   action={{ label: "View schedule", onPress: showSchedule }}
+  secondary={{ label: "Learn more", onPress: showDetails }}
+  dismissLabel="Dismiss announcement"
   onDismiss={dismiss}
 />`,
     tags: ["announcement", "dismiss", "tone"],
@@ -85,7 +98,13 @@ export const formsCollabEntries: ComponentEntry[] = [
     hint: "Reply with @agent to bring the agent in, then agree or resolve.",
     code: `import { Comments } from "./designme";
 
-<Comments />`,
+<Comments
+  title="Pricing, frame 2"
+  thread={thread}
+  currentUser={{ name: "Maya Kim", initials: "MK", color: "l" }}
+  onReply={(entry) => saveReply(entry)}
+  onResolve={(resolved) => setResolved(resolved)}
+/>`,
     tags: ["thread", "mention", "resolve"],
     stageHeight: 450,
   },
@@ -98,7 +117,17 @@ export const formsCollabEntries: ComponentEntry[] = [
     hint: "Switch filters, open a row, or mark everything read.",
     code: `import { Notifications } from "./designme";
 
-<Notifications title="Inbox" />`,
+<Notifications
+  title="Inbox"
+  items={items}
+  filters={[
+    { value: "all", label: "All" },
+    { value: "agent", label: "Agent" },
+    { value: "mention", label: "Mentions" },
+  ]}
+  onOpen={(item) => openThread(item)}
+  onItemsChange={(next) => saveInbox(next)}
+/>`,
     tags: ["inbox", "unread", "filters"],
     stageHeight: 380,
   },
@@ -111,7 +140,17 @@ export const formsCollabEntries: ComponentEntry[] = [
     hint: "Open the avatar, change your status, or show the shortcuts.",
     code: `import { ProfileMenu } from "./designme";
 
-<ProfileMenu />`,
+<ProfileMenu
+  user={{ name: "Maya Kim", email: "maya@acme.dev", initials: "MK", color: "l" }}
+  account={{ name: "Acme Labs", context: "Pricing, frame 2", initial: "A", tint: "b" }}
+  items={[
+    { key: "account", icon: "user", label: "Account settings", shortcut: "⌘," },
+    { key: "workspace", icon: "settings", label: "Workspace settings", shortcut: "⌘⇧," },
+  ]}
+  theme="system"
+  onThemeChange={(theme) => applyTheme(theme)}
+  onSignOut={signOut}
+/>`,
     tags: ["account", "workspace", "menu"],
     stageHeight: 360,
   },
@@ -124,7 +163,20 @@ export const formsCollabEntries: ComponentEntry[] = [
     hint: "Press the reply, or right-click it, for its menu.",
     code: `import { ContextMenu } from "./designme";
 
-<ContextMenu />`,
+<ContextMenu
+  agentName="Design agent"
+  reply="Lifted the CTA 8px and kept the ripple."
+  groups={[
+    { key: "edit", items: [
+      { key: "copy", icon: "copy", label: "Copy", shortcut: "⌘C" },
+      { key: "quote", icon: "corner", label: "Quote reply", shortcut: "⌘⇧R" },
+    ] },
+    { key: "danger", items: [
+      { key: "delete", icon: "trash", label: "Delete reply", danger: true, confirmLabel: "Press again to delete" },
+    ] },
+  ]}
+  onSelect={(key) => runAction(key)}
+/>`,
     tags: ["menu", "right-click", "danger"],
     stageHeight: 340,
   },
@@ -137,7 +189,16 @@ export const formsCollabEntries: ComponentEntry[] = [
     hint: "Drag the cap or pick a preset; below spend it can't save.",
     code: `import { SetLimit } from "./designme";
 
-<SetLimit spent={128} forecast={184} defaultValue={200} />`,
+<SetLimit
+  title="Monthly agent budget"
+  spent={128}
+  forecast={184}
+  defaultValue={200}
+  min={50}
+  max={400}
+  presets={[100, 200, 400]}
+  onSave={(cap) => saveLimit(cap)}
+/>`,
     tags: ["budget", "cap", "slider"],
     stageHeight: 350,
   },

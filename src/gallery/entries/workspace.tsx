@@ -21,7 +21,11 @@ export const workspaceEntries: ComponentEntry[] = [
     hint: "Pick a tool; hover the rail for each name and key.",
     code: `import { ToolRail } from "./designme";
 
-<ToolRail />`,
+<ToolRail
+  defaultActive={1}
+  onChange={(tool) => console.log(tool.id)}
+  onHover={(tool) => console.log(tool?.name)}
+/>`,
     tags: ["navigation", "tools", "hover"],
     stageHeight: 280,
   },
@@ -34,7 +38,12 @@ export const workspaceEntries: ComponentEntry[] = [
     hint: "Step the zoom, open the presets, or fit the board.",
     code: `import { ZoomBar } from "./designme";
 
-<ZoomBar defaultZoom={1} />`,
+<ZoomBar
+  defaultZoom={1}
+  fitZoom={0.75}
+  onChange={(zoom) => console.log(zoom)}
+  onFit={() => console.log("fit")}
+/>`,
     tags: ["canvas", "zoom", "presets"],
     stageHeight: 300,
   },
@@ -47,7 +56,13 @@ export const workspaceEntries: ComponentEntry[] = [
     hint: "Fold the drawer, switch tabs, and watch the log stream.",
     code: `import { RunDrawer } from "./designme";
 
-<RunDrawer />`,
+<RunDrawer
+  title="Test run #2088"
+  meta="5.1s · 8.1k"
+  defaultOpen
+  defaultTab="steps"
+  onChange={(state) => console.log(state.tab, state.status)}
+/>`,
     tags: ["run", "log", "streaming"],
     stageHeight: 400,
   },
@@ -60,7 +75,17 @@ export const workspaceEntries: ComponentEntry[] = [
     hint: "Type to filter; Enter runs the highlighted command.",
     code: `import { CommandPalette } from "./designme";
 
-<CommandPalette />`,
+const commands = [
+  { group: "Go to", label: "Inbox", icon: "message" },
+  { group: "Create", label: "New page", icon: "plus" },
+];
+
+<CommandPalette
+  commands={commands}
+  placeholder="Search or ask"
+  autoFocus
+  onAction={(action) => console.log(action.kind, action.label)}
+/>`,
     tags: ["search", "keyboard", "commands"],
     stageHeight: 400,
   },
@@ -73,7 +98,13 @@ export const workspaceEntries: ComponentEntry[] = [
     hint: "Add a note, pin it, or forget it.",
     code: `import { TeamMemory } from "./designme";
 
-<TeamMemory />`,
+<TeamMemory
+  title="Team memory"
+  notes={[
+    { id: 1, text: "Headlines stay under eight words.", source: "Brand guide", tone: "p", pinned: true },
+  ]}
+  onChange={(notes) => console.log(notes.length)}
+/>`,
     tags: ["memory", "notes", "sources"],
     stageHeight: 380,
   },
@@ -86,7 +117,13 @@ export const workspaceEntries: ComponentEntry[] = [
     hint: "Switch a tool off and on.",
     code: `import { ToolsAndConnections } from "./designme";
 
-<ToolsAndConnections />`,
+<ToolsAndConnections
+  tools={[
+    { id: "github", name: "GitHub", detail: "Repos and issues", on: true },
+    { id: "slack", name: "Slack", detail: "Channels and threads", on: false },
+  ]}
+  onToggle={(tool, on) => console.log(tool.id, on)}
+/>`,
     tags: ["tools", "connections", "status"],
     stageHeight: 300,
   },
@@ -99,7 +136,12 @@ export const workspaceEntries: ComponentEntry[] = [
     hint: "Reindex a source and watch its progress.",
     code: `import { KnowledgeSources } from "./designme";
 
-<KnowledgeSources />`,
+<KnowledgeSources
+  sources={[
+    { id: "docs", name: "Product docs", kind: "web", count: 142, unit: "pages", done: 142, state: "ready", chunks: 1204 },
+  ]}
+  onReindex={(source) => console.log(source.id)}
+/>`,
     tags: ["sources", "indexing", "progress"],
     stageHeight: 340,
   },
@@ -112,7 +154,12 @@ export const workspaceEntries: ComponentEntry[] = [
     hint: "Pause a schedule, or run one now.",
     code: `import { RecurringJobs } from "./designme";
 
-<RecurringJobs />`,
+<RecurringJobs
+  jobs={[
+    { id: "qa", name: "Weekly design QA", schedule: "Every Monday · 9:00", next: "Next in 2 days", enabled: true, result: "passed", icon: "calendar" },
+  ]}
+  onRun={(job) => console.log(job.id)}
+/>`,
     tags: ["schedule", "jobs", "switches"],
     stageHeight: 300,
   },
@@ -125,7 +172,15 @@ export const workspaceEntries: ComponentEntry[] = [
     hint: "Open a folder, pick a file, or filter the tree.",
     code: `import { FileExplorer } from "./designme";
 
-<FileExplorer />`,
+<FileExplorer
+  files={[
+    { name: "src", children: [{ name: "App.tsx", status: "M" }] },
+    { name: "README.md" },
+  ]}
+  defaultOpen={["src"]}
+  defaultSelected="src/App.tsx"
+  onSelect={(file) => console.log(file.path)}
+/>`,
     tags: ["files", "tree", "changes"],
     stageHeight: 400,
   },

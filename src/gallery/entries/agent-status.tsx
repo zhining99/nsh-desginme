@@ -50,7 +50,14 @@ export const agentStatusEntries: ComponentEntry[] = [
     hint: "Click the header to fold the trace; it folds itself when the work ends.",
     code: `import { Thinking } from "./designme";
 
-<Thinking />`,
+<Thinking
+  open
+  steps={[
+    { label: "Open the brief", result: "6 frames", time: "1.3s" },
+    { label: "Measure the cards", result: "Off the grid", time: "2.6s" },
+  ]}
+  title="Checking the pricing page"
+/>`,
     tags: ["trace", "streaming"],
     stageHeight: 220,
   },
@@ -63,7 +70,13 @@ export const agentStatusEntries: ComponentEntry[] = [
     hint: "Fold the header, then switch Plan, Notes, Sources and Edits.",
     code: `import { ReasoningTrail } from "./designme";
 
-<ReasoningTrail />`,
+<ReasoningTrail
+  defaultOpen
+  defaultView={1}
+  notes={["Tax is applied before the discount."]}
+  sources={[{ title: "pricing.md", where: "internal", cite: 1 }]}
+  onViewChange={(index) => console.log(index)}
+/>`,
     tags: ["plan", "sources", "edits"],
     stageHeight: 230,
   },
@@ -76,7 +89,14 @@ export const agentStatusEntries: ComponentEntry[] = [
     hint: "Pick Radar, Dots, Ring or Bars; click the row to list every step.",
     code: `import { StepLoader } from "./designme";
 
-<StepLoader />`,
+<StepLoader
+  steps={[
+    { label: "Reading Figma frames", done: "Read 4 frames" },
+    { label: "Matching tokens", done: "Matched 18 tokens" },
+  ]}
+  defaultLoader="radar"
+  doneLabel="Ready for review"
+/>`,
     tags: ["progress", "loader"],
     stageHeight: 240,
   },
@@ -89,7 +109,12 @@ export const agentStatusEntries: ComponentEntry[] = [
     hint: "Pick an indicator; the status line and its clock take turns.",
     code: `import { ThinkingStates } from "./designme";
 
-<ThinkingStates />`,
+<ThinkingStates
+  variants={["orbit", "stream"]}
+  lines={["Reading 3 files", "Drafting the answer"]}
+  defaultVariant="stream"
+  onVariantChange={(variant) => console.log(variant)}
+/>`,
     tags: ["indicators", "status"],
     stageHeight: 280,
   },
@@ -102,7 +127,15 @@ export const agentStatusEntries: ComponentEntry[] = [
     hint: "Open the pill, hover a part, then compact or undo.",
     code: `import { ContextMeter } from "./designme";
 
-<ContextMeter />`,
+<ContextMeter
+  limit={64}
+  parts={[
+    { key: "system", name: "System", value: 12 },
+    { key: "files", name: "Files", value: 24, items: "PricingCard.tsx 8.1k" },
+  ]}
+  defaultOpen
+  compactAmount={12}
+/>`,
     tags: ["context", "tokens"],
     stageHeight: 200,
   },
@@ -115,7 +148,13 @@ export const agentStatusEntries: ComponentEntry[] = [
     hint: "Watch the cap pause the run, then raise the cap to finish.",
     code: `import { RunCost } from "./designme";
 
-<RunCost />`,
+<RunCost
+  budget={2000}
+  capAt={90}
+  initialUsed={420}
+  initialStatus="running"
+  onAction={(status) => console.log(status)}
+/>`,
     tags: ["cost", "cap"],
     stageHeight: 250,
   },
@@ -128,7 +167,13 @@ export const agentStatusEntries: ComponentEntry[] = [
     hint: "Open the steps, then stop or close the job.",
     code: `import { Toast } from "./designme";
 
-<Toast />`,
+<Toast
+  title="Making slides"
+  lines={["Queued", "Reading the brief", "Writing 6 slides"]}
+  steps={["Read the brief", "Outline the deck", "Draft the slides"]}
+  doneMeta="12 slides · ready to open"
+  onDismiss={() => console.log("closed")}
+/>`,
     tags: ["notification", "job"],
     stageHeight: 190,
   },
@@ -141,7 +186,13 @@ export const agentStatusEntries: ComponentEntry[] = [
     hint: "Hover or focus the stack to fan it out; Escape dismisses a card.",
     code: `import { ToastStack } from "./designme";
 
-<ToastStack />`,
+<ToastStack
+  notifications={[
+    { title: "Draft ready", meta: "The answer is in the editor", tone: "ok", icon: "check-circle" },
+    { title: "Making slides", meta: "4 of 6 slides", tone: "warn", icon: "sparkles" },
+  ]}
+  onDismiss={(item) => console.log(item.title)}
+/>`,
     tags: ["stack", "notification"],
     stageHeight: 280,
   },
@@ -154,7 +205,14 @@ export const agentStatusEntries: ComponentEntry[] = [
     hint: "Pause all, or open a lane to see what it did.",
     code: `import { ParallelAgents } from "./designme";
 
-<ParallelAgents />`,
+<ParallelAgents
+  agents={[
+    { key: "scout", name: "Scout", initials: "SC", task: "Reading the pricing page", log: ["Opened 4 frames"] },
+    { key: "writer", name: "Writer", initials: "WR", task: "Drafting the comparison", handoff: "to Checker" },
+  ]}
+  steps={3}
+  onPausedChange={(paused) => console.log(paused)}
+/>`,
     tags: ["swimlanes", "agents"],
     stageHeight: 260,
   },
@@ -167,7 +225,14 @@ export const agentStatusEntries: ComponentEntry[] = [
     hint: "Fold a branch, select a row, or use the arrow keys.",
     code: `import { DelegationTree } from "./designme";
 
-<DelegationTree />`,
+<DelegationTree
+  nodes={[
+    { id: "root", parent: null, name: "Orchestrator", task: "Plan the brief", status: "running", cost: 0.84, tokens: 4200 },
+    { id: "research", parent: "root", name: "Research", task: "Market scan", status: "done", cost: 0.22, tokens: 1800 },
+  ]}
+  defaultSelected="research"
+  onSelect={(node) => console.log(node?.id)}
+/>`,
     tags: ["tree", "cost"],
     stageHeight: 290,
   },
@@ -180,7 +245,13 @@ export const agentStatusEntries: ComponentEntry[] = [
     hint: "Approve a run, then retry a failure.",
     code: `import { ApprovalQueue } from "./designme";
 
-<ApprovalQueue />`,
+<ApprovalQueue
+  rows={[
+    { id: "pricing", title: "Pricing page rewrite", agent: "Orchestrator", group: "needs", detail: "Needs you · 2 min" },
+    { id: "scan", title: "Weekly market scan", agent: "Research", group: "running", detail: "Running · 4 of 6" },
+  ]}
+  onAction={(row, action) => console.log(row.id, action)}
+/>`,
     tags: ["approve", "queue"],
     stageHeight: 250,
   },
@@ -193,7 +264,14 @@ export const agentStatusEntries: ComponentEntry[] = [
     hint: "Open a span to see its input and output.",
     code: `import { TraceView } from "./designme";
 
-<TraceView />`,
+<TraceView
+  spans={[
+    { name: "Agent run", kind: "model", start: 0, ms: 1240, tokens: "18.2k", detail: "The whole run", input: "Update pricing", output: "4 files changed" },
+    { name: "Tool · fetch_page", kind: "tool", start: 29, ms: 2342, tokens: "1.4k", detail: "The fetch ran long", input: "GET /pricing", output: "8.4 kB", slow: true },
+  ]}
+  defaultSelected={0}
+  onSelect={(index) => console.log(index)}
+/>`,
     tags: ["trace", "waterfall"],
     stageHeight: 280,
   },
@@ -206,7 +284,17 @@ export const agentStatusEntries: ComponentEntry[] = [
     hint: "Open a search, point at a source or a citation in the answer.",
     code: `import { WebSearch } from "./designme";
 
-<WebSearch />`,
+<WebSearch
+  searches={[
+    { query: "annual discount norms", results: 2, time: "0.9s", pages: [
+      { title: "Annual plan discount guide", domain: "saastr.com", status: "read", cite: 1 },
+      { title: "Subscription pricing", domain: "chargebee.com", status: "skimmed", cite: 2 },
+    ] },
+  ]}
+  answerCitations={[1, 2]}
+  defaultOpen
+  onCitePress={(cite) => console.log(cite)}
+/>`,
     tags: ["search", "sources"],
     stageHeight: 280,
   },
@@ -219,7 +307,14 @@ export const agentStatusEntries: ComponentEntry[] = [
     hint: "Watch the playhead sweep the run; hover a bar for its time and cost.",
     code: `import { AgentRunTimeline } from "./designme";
 
-<AgentRunTimeline />`,
+<AgentRunTimeline
+  steps={[
+    { label: "Plan the change", kind: "model", start: 0, duration: 8, cost: 0.03 },
+    { label: "Read 6 files", kind: "tool", start: 6, duration: 12, cost: 0.02 },
+  ]}
+  duration={20}
+  onStepHover={(step) => console.log(step.label)}
+/>`,
     tags: ["timeline", "steps"],
     stageHeight: 250,
   },
