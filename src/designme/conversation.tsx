@@ -513,10 +513,7 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
   });
 
   const active = () => pinned() ?? hovered();
-  const activeSource = () => {
-    const n = active();
-    return n === null ? null : sources.find((s) => s.n === n) ?? null;
-  };
+  const activeSource = () => sources.find((s) => s.n === active()) ?? null;
   const plain = () => text().replace(/\s*\[\d+\]/g, "").replace(/\s+/g, " ").trim();
   const copy = () => {
     Clipboard.writeText(plain());
@@ -534,7 +531,30 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
   const badge = (s: LiveSource) => (ui().style === "studio"
     ? { background: ui().c.chip, color: ui().c.fg2, ring: `inset 0 0 0 1px ${ui().c.line}` }
     : { background: s.color ?? ui().c.c1, color: "#ffffff", ring: undefined });
-
+  const sourceCard = (s: LiveSource) => (
+    <Panel pad={12} elevation="toast" style={{ width: 300 }}>
+      <Row gap={10}>
+        <View
+          style={{
+            width: 20,
+            height: 20,
+            borderRadius: ui().r.tiny,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: badge(s).background,
+            boxShadow: badge(s).ring,
+          }}
+        >
+          <TT size={10} weight={500} color={badge(s).color}>{s.mark ?? s.title.charAt(0)}</TT>
+        </View>
+        <Col gap={1} style={{ flex: 1 }}>
+          <TT size={13} weight={500}>{s.title}</TT>
+          <TT size={12} tone="muted">{s.detail}</TT>
+        </Col>
+        <Glyph name="external" size={13} tone="muted" />
+      </Row>
+    </Panel>
+  );
   return (
     <Col
       gap={14}
@@ -555,7 +575,7 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
         </Row>
       </If>
 
-      <View style={{ position: "relative", paddingBottom: 84 }}>
+      <View style={{ position: "relative" }}>
       <If when={phase() !== "thinking"}>
         <Row gap={8} align="center">
           <View
@@ -627,31 +647,8 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
 
       <If when={activeSource()}>
         {(s) => (
-          <View style={{ position: "absolute", top: "100%", left: 0, zIndex: 40 }}>
-            <Reveal>
-              <Panel pad={12} elevation="toast" style={{ maxWidth: 330 }}>
-                <Row gap={10}>
-                  <View
-                    style={{
-                      width: 20,
-                      height: 20,
-                      borderRadius: ui().r.tiny,
-                      alignItems: "center",
-                      justifyContent: "center",
-                      backgroundColor: badge(s()).background,
-                      boxShadow: badge(s()).ring,
-                    }}
-                  >
-                    <TT size={10} weight={500} color={badge(s()).color}>{s().mark ?? s().title.charAt(0)}</TT>
-                  </View>
-                  <Col gap={1} style={{ flex: 1 }}>
-                    <TT size={13} weight={500}>{s().title}</TT>
-                    <TT size={12} tone="muted">{s().detail}</TT>
-                  </Col>
-                  <Glyph name="external" size={13} tone="muted" />
-                </Row>
-              </Panel>
-            </Reveal>
+          <View style={{ marginTop: 10 }}>
+            <Reveal>{sourceCard(s())}</Reveal>
           </View>
         )}
       </If>

@@ -26,6 +26,15 @@ test("folding a delegation branch removes its rows from layout", async () => {
   expect(app.texts()).toContain("Orchestrator");
 });
 
+test("citation hover card follows its source mark", async () => {
+  const app = await open("./App.tsx", { width: 1280, height: 900, platform: "web" });
+  await app.press("label:Live answer");
+  await app.waitFor("label:Show sources");
+  await app.press("label:Source 3");
+  await app.waitFor("Onboarding.fig");
+  expect(app.texts()).toContain("Figma, step 2");
+});
+
 test("the decision prompt advances and starts the agent", async () => {
   const app = await open("./App.tsx", { width: 1280, height: 900 });
   await app.press("label:Decision prompt");
