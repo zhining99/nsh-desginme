@@ -65,8 +65,7 @@ function TopBar(props: { narrow: boolean; onHome: () => void }) {
   return (
     <TitleBar
       style={{
-        display: "flex", flexDirection: "row", alignItems: "center", gap: 12,
-        paddingHorizontal: props.narrow ? 16 : 24,
+        display: "flex", flexDirection: "row", alignItems: "center",
         paddingVertical: 12,
         minHeight: 64,
         backgroundColor: ui().c.page,
@@ -75,25 +74,27 @@ function TopBar(props: { narrow: boolean; onHome: () => void }) {
         zIndex: 5,
       }}
     >
-      <Row gap={10} role="button" focusable onPress={props.onHome} style={{ cursor: "pointer" }}>
-        <LOGO />
-        <Col gap={0}>
-          <Row gap={6}>
-            <T size={14} weight={600} style={{ letterSpacing: -0.2 }}>Designme</T>
-            <View style={{ paddingHorizontal: 5, height: 17, borderRadius: 4, backgroundColor: ui().c.ink, justifyContent: "center" }}>
-              <T size={9.5} weight={600} color={ui().c.onInk} caps style={{ letterSpacing: 0.6 }}>NSH</T>
-            </View>
-          </Row>
-          <T size={10.5} tone="muted">Component gallery · 55 pieces</T>
-        </Col>
+      <Row gap={12} align="center" style={{ flex: 1, paddingHorizontal: props.narrow ? 16 : 24 }}>
+        <Row gap={10} role="button" focusable onPress={props.onHome} style={{ cursor: "pointer" }}>
+          <LOGO />
+          <Col gap={0}>
+            <Row gap={6}>
+              <T size={14} weight={600} style={{ letterSpacing: -0.2 }}>Designme</T>
+              <View style={{ paddingHorizontal: 5, height: 17, borderRadius: 4, backgroundColor: ui().c.ink, justifyContent: "center" }}>
+                <T size={9.5} weight={600} color={ui().c.onInk} caps style={{ letterSpacing: 0.6 }}>NSH</T>
+              </View>
+            </Row>
+            <T size={10.5} tone="muted">Component gallery · 55 pieces</T>
+          </Col>
+        </Row>
+        <View style={{ flex: 1 }} />
+        {!props.narrow ? <T size={11.5} tone="muted">3 styles · light & dark</T> : null}
+        <StyleSwitcher />
+        <IconButton icon={modeSignal() === "dark" ? "sun" : "moon"} label="Toggle light and dark" onPress={toggleMode} />
+        <View role="button" focusable onPress={() => Clipboard.writeText("https://github.com/bydesignme/designme-dev")} style={{ cursor: "pointer" }}>
+          <Icon name="external" size={15} tone="muted" />
+        </View>
       </Row>
-      <View style={{ flex: 1 }} />
-      {!props.narrow ? <T size={11.5} tone="muted">3 styles · light & dark</T> : null}
-      <StyleSwitcher />
-      <IconButton icon={modeSignal() === "dark" ? "sun" : "moon"} label="Toggle light and dark" onPress={toggleMode} />
-      <View role="button" focusable onPress={() => Clipboard.writeText("https://github.com/bydesignme/designme-dev")} style={{ cursor: "pointer" }}>
-        <Icon name="external" size={15} tone="muted" />
-      </View>
     </TitleBar>
   );
 }
