@@ -1072,6 +1072,7 @@ export function DatePicker(props?: DatePickerProps) {
 
   return (
     <Col gap={8} style={{ width: "100%", maxWidth: 384 }}>
+      <View style={{ position: "relative" }}>
       <Row
         role="button"
         focusable
@@ -1097,7 +1098,7 @@ export function DatePicker(props?: DatePickerProps) {
       </Row>
 
       <If when={open()}>
-        <Panel pad={0} style={{ width: "100%" }}>
+        <Panel pad={0} elevation="pop" style={{ position: "absolute", top: 48, left: 0, right: 0, zIndex: 40 }}>
           <View style={{ padding: 14 }}>
             <Row justify="space-between" align="center" style={{ marginBottom: 6 }}>
               <IconButton icon="chevron-left" size={26} label="Previous month" onPress={() => go(-1)} />
@@ -1199,6 +1200,7 @@ export function DatePicker(props?: DatePickerProps) {
           </View>
         </Panel>
       </If>
+      </View>
     </Col>
   );
 }
