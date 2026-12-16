@@ -140,11 +140,15 @@ export interface ToolRailTool {
 }
 
 export const TOOL_RAIL_TOOLS: ToolRailTool[] = [
-  { id: "select", name: "Select", shortcut: "V", icon: "arrow-up-right" },
-  { id: "pen", name: "Pen", shortcut: "P", icon: "spark" },
-  { id: "sticky", name: "Sticky note", shortcut: "S", icon: "file" },
-  { id: "shape", name: "Shape", shortcut: "R", icon: "grid" },
-  { id: "comment", name: "Comment", shortcut: "C", icon: "message", badge: 3 },
+  { id: "select", name: "Select", shortcut: "V", icon: "cursor" },
+  { id: "hand", name: "Pan", shortcut: "H", icon: "hand" },
+  { id: "sticky", name: "Sticky note", shortcut: "S", icon: "sticky" },
+  { id: "pen", name: "Pen", shortcut: "P", icon: "pen" },
+  { id: "eraser", name: "Eraser", shortcut: "E", icon: "eraser" },
+  { id: "shape", name: "Shape", shortcut: "R", icon: "shape" },
+  { id: "arrow", name: "Connector", shortcut: "A", icon: "connector" },
+  { id: "text", name: "Text", shortcut: "T", icon: "text" },
+  { id: "comment", name: "Comment", shortcut: "C", icon: "comment", badge: 3 },
 ];
 
 export interface ToolRailProps {
@@ -447,6 +451,29 @@ export function ZoomBar(props: ZoomBarProps) {
           <View
             role="button"
             focusable
+            accessibilityLabel="Undo"
+            onPress={() => {}}
+            style={{ width: 30, height: 30, borderRadius: ui().r.pill, alignItems: "center", justifyContent: "center", cursor: "pointer" }}
+            hoverStyle={{ backgroundColor: ui().c.row }}
+            activeStyle={{ opacity: 0.7 }}
+          >
+            <Icon name="undo" size={14} tone="fg2" />
+          </View>
+          <View
+            role="button"
+            focusable
+            accessibilityLabel="Redo"
+            onPress={() => {}}
+            style={{ width: 30, height: 30, borderRadius: ui().r.pill, alignItems: "center", justifyContent: "center", cursor: "pointer" }}
+            hoverStyle={{ backgroundColor: ui().c.row }}
+            activeStyle={{ opacity: 0.7 }}
+          >
+            <Icon name="redo" size={14} tone="fg2" />
+          </View>
+          <View style={{ width: 1, height: 16, marginHorizontal: 4, backgroundColor: ui().c.line, flexShrink: 0 }} />
+          <View
+            role="button"
+            focusable
             accessibilityLabel="Zoom out"
             onPress={() => step(-1)}
             style={{ width: 30, height: 30, borderRadius: ui().r.pill, alignItems: "center", justifyContent: "center", cursor: canOut() ? "pointer" : "not-allowed" }}
@@ -483,7 +510,7 @@ export function ZoomBar(props: ZoomBarProps) {
               )}
             </Each>
             <Icon
-              name="chevron-down"
+              name="chev-d"
               size={10}
               tone="muted"
               style={{
@@ -517,7 +544,7 @@ export function ZoomBar(props: ZoomBarProps) {
             hoverStyle={{ backgroundColor: ui().c.row }}
             activeStyle={{ opacity: 0.7 }}
           >
-            <Icon name="grid" size={14} tone="fg2" />
+            <Icon name="fit" size={14} tone="fg2" />
           </View>
         </Panel>
         <If when={presets()}>
@@ -589,9 +616,9 @@ const RUN_LOG: RunLogLine[] = [
 ];
 
 const RUN_STEPS: RunStepLine[] = [
-  { title: "Trigger", detail: "Design review requested", ms: "0.4s", icon: "zap" },
-  { title: "Read files", detail: "4 files", ms: "2.1s", icon: "file" },
-  { title: "Draft summary", detail: "Model call", ms: "2.6s", icon: "sparkles" },
+  { title: "Trigger", detail: "Design review requested", ms: "0.4s", icon: "bolt" },
+  { title: "Read files", detail: "4 files", ms: "2.1s", icon: "file-text" },
+  { title: "Draft summary", detail: "Model call", ms: "2.6s", icon: "spark" },
 ];
 
 const RUN_ARTIFACTS: RunArtifact[] = [
@@ -673,6 +700,7 @@ export function RunDrawer(props: RunDrawerProps) {
   const open = signal(props.defaultOpen ?? true);
   const tab = signal<RunTab>(props.defaultTab ?? "log");
   const status = signal<RunState>(initialStatus);
+  const follow = signal(true);
   const shown = signal(reduceMotion() || initialStatus === "passed" ? log.length : 1);
 
   const report = () => props.onChange?.({ open: open(), tab: tab(), status: status() });
@@ -803,11 +831,11 @@ export function RunDrawer(props: RunDrawerProps) {
           >
             <Row gap={7} style={{ flex: 1 }}>
               <Icon
-                name="chevron-down"
+                name="chev-u"
                 size={12}
                 tone="muted"
                 style={{
-                  transform: [{ rotate: open() ? 0 : -90 }],
+                  transform: [{ rotate: open() ? 180 : 0 }],
                   transitionProperty: "transform",
                   transitionDuration: ui().motion.fast,
                   transitionTimingFunction: ui().motion.ease,
@@ -854,6 +882,14 @@ export function RunDrawer(props: RunDrawerProps) {
           >
             <Pill size="sm" variant="ghost" icon="stop" onPress={stop}>Stop</Pill>
           </If>
+          <IconButton
+            icon="target"
+            size={28}
+            variant={follow() ? "on" : "ghost"}
+            label="Follow the run"
+            accessibilityState={{ pressed: follow() }}
+            onPress={() => follow.set(!follow())}
+          />
         </Row>
 
         <Fold open={open()} style={{ flexShrink: 0 }}>
@@ -1015,14 +1051,14 @@ export interface PaletteCommand {
 const GROUP_ORDER = ["Go to", "Create", "Agent"];
 
 const PALETTE_COMMANDS: PaletteCommand[] = [
-  { group: "Go to", label: "Inbox", hint: "3 unread", keys: ["G", "I"], icon: "message", tone: "b" },
+  { group: "Go to", label: "Inbox", hint: "3 unread", keys: ["G", "I"], icon: "mail", tone: "b" },
   { group: "Go to", label: "Design files", hint: "src/components", keys: ["G", "F"], icon: "folder", tone: "b" },
-  { group: "Go to", label: "Settings", hint: "Workspace", keys: ["G", "S"], icon: "settings", tone: "b" },
+  { group: "Go to", label: "Settings", hint: "Workspace", keys: ["G", "S"], icon: "gear", tone: "b" },
   { group: "Create", label: "New page", hint: "From a template", keys: ["C", "P"], icon: "plus", tone: "l" },
-  { group: "Create", label: "New task", hint: "Assign to the agent", keys: ["C", "T"], icon: "check-circle", tone: "l" },
+  { group: "Create", label: "New task", hint: "Assign to the agent", keys: ["C", "T"], icon: "ok", tone: "l" },
   { group: "Create", label: "Invite teammate", hint: "By email", icon: "users", tone: "l" },
-  { group: "Agent", label: "Run a workflow", hint: "Weekly design QA", keys: ["R", "W"], icon: "sparkles", tone: "m" },
-  { group: "Agent", label: "Open the terminal", hint: "Local sandbox", icon: "terminal", tone: "m" },
+  { group: "Agent", label: "Run a workflow", hint: "Weekly design QA", keys: ["R", "W"], icon: "spark", tone: "m" },
+  { group: "Agent", label: "Open the terminal", hint: "Local sandbox", icon: "term", tone: "m" },
 ];
 
 function toneColors(tone?: CommandTone) {
@@ -1258,7 +1294,7 @@ export function CommandPalette(props: CommandPaletteProps) {
                       when={row().kind === "item" && busy() === row().key}
                       else={
                         <Icon
-                          name={row().kind === "ask" ? "sparkles" : row().command?.icon ?? "circle"}
+                          name={row().kind === "ask" ? "spark" : row().command?.icon ?? "spark"}
                           size={12}
                           color={row().kind === "ask" ? ui().c.onAccent : toneColors(row().command?.tone).fg}
                         />
@@ -1316,8 +1352,8 @@ export function CommandPalette(props: CommandPaletteProps) {
           </If>
         </Row>
         <Row gap={3}>
-          <IconButton icon="chevron-up" size={22} label="Previous command" onPress={() => move(-1)} />
-          <IconButton icon="chevron-down" size={22} label="Next command" onPress={() => move(1)} />
+          <IconButton icon="chev-u" size={22} label="Previous command" onPress={() => move(-1)} />
+          <IconButton icon="chev-d" size={22} label="Next command" onPress={() => move(1)} />
           <T size={11} tone="muted">move</T>
           <View style={{ width: 3 }} />
           <Kbd>↵</Kbd>
@@ -1413,7 +1449,7 @@ export function TeamMemory(props: TeamMemoryProps) {
   return (
     <Panel pad={14} elevation="card" style={{ width: "100%", maxWidth: 440, display: "flex", flexDirection: "column", alignSelf: "center" }}>
       <Row gap={12} style={{ paddingBottom: 8 }}>
-        <HeadMark icon="layers" />
+        <HeadMark icon="book" />
         <Col gap={0} style={{ flex: 1, minWidth: 0 }}>
           <T size={14} weight={500}>{props.title ?? "Team memory"}</T>
           <Text style={[typeStyle(12, 400, ui().c.muted), { numberOfLines: 1 }]}>
@@ -1482,7 +1518,7 @@ export function TeamMemory(props: TeamMemoryProps) {
                     when={editing() === note().id}
                     else={
                       <IconButton
-                        icon="sliders"
+                        icon="edit"
                         size={24}
                         label="Edit memory"
                         onPress={() => startEdit(note())}
@@ -1669,8 +1705,8 @@ function sourceMeta(kind: SourceKind) {
   const c = ui().c;
   switch (kind) {
     case "folder": return { icon: "folder" as IconName, label: "FOLDER", fg: c.pm, bg: c.pmBg };
-    case "pdf": return { icon: "file" as IconName, label: "PDF", fg: c.pr, bg: c.prBg };
-    case "md": return { icon: "file" as IconName, label: "MD", fg: c.pl, bg: c.plBg };
+    case "pdf": return { icon: "file-text" as IconName, label: "PDF", fg: c.pr, bg: c.prBg };
+    case "md": return { icon: "file-text" as IconName, label: "MD", fg: c.pl, bg: c.plBg };
     default: return { icon: "globe" as IconName, label: "WEB", fg: c.pb, bg: c.pbBg };
   }
 }
@@ -1719,7 +1755,7 @@ export function KnowledgeSources(props: KnowledgeSourcesProps) {
   return (
     <Panel pad={14} elevation="card" style={{ width: "100%", maxWidth: 440, display: "flex", flexDirection: "column", alignSelf: "center" }}>
       <Row gap={12} style={{ paddingBottom: 8 }}>
-        <HeadMark icon="database" />
+        <HeadMark icon="book" />
         <Col gap={0} style={{ flex: 1, minWidth: 0 }}>
           <T size={14} weight={500}>{props.title ?? "Knowledge sources"}</T>
           <Text style={[typeStyle(12, 400, ui().c.muted), { numberOfLines: 1 }]}>
@@ -1759,7 +1795,7 @@ export function KnowledgeSources(props: KnowledgeSourcesProps) {
                     else={
                       <Reveal>
                         <Row gap={5}>
-                          <Icon name="check" size={10} tone="ok" />
+                          <Icon name="ok" size={10} tone="ok" />
                           <T size={11} tone="muted" numberOfLines={1}>
                             {source().count} {source().unit} · Synced {source().synced ?? "just now"}
                           </T>
@@ -1777,14 +1813,22 @@ export function KnowledgeSources(props: KnowledgeSourcesProps) {
                     </Reveal>
                   </If>
                 </Col>
-                <IconButton
-                  icon="refresh"
-                  size={26}
-                  variant={source().state === "indexing" ? "on" : "ghost"}
-                  label={`Reindex ${source().name}`}
-                  disabled={source().state === "indexing"}
-                  onPress={() => reindex(source().id)}
-                />
+                <Row gap={2}>
+                  <IconButton
+                    icon="refresh"
+                    size={26}
+                    variant={source().state === "indexing" ? "on" : "ghost"}
+                    label={`Reindex ${source().name}`}
+                    disabled={source().state === "indexing"}
+                    onPress={() => reindex(source().id)}
+                  />
+                  <IconButton
+                    icon="trash"
+                    size={26}
+                    label={`Remove ${source().name}`}
+                    onPress={() => commit(sources().filter((entry) => entry.id !== source().id))}
+                  />
+                </Row>
               </Row>
               </Reveal>
             );
@@ -1793,7 +1837,7 @@ export function KnowledgeSources(props: KnowledgeSourcesProps) {
       </Col>
       <Divider style={{ marginTop: 4 }} />
       <Row gap={6} style={{ paddingTop: 9 }}>
-        <Icon name="check-circle" size={11} tone="ok" />
+        <Icon name="ok" size={11} tone="ok" />
         <Text style={typeStyle(11, 400, ui().c.muted)}>{`${fmt(chunks())} chunks indexed across ${sources().length} sources`}</Text>
       </Row>
     </Panel>
@@ -1830,8 +1874,8 @@ export interface RecurringJobsProps {
 }
 
 const RECURRING_JOBS: RecurringJob[] = [
-  { id: "qa", name: "Weekly design QA", schedule: "Every Monday · 9:00", next: "Next in 2 days", enabled: true, result: "passed", ago: "5 days ago", icon: "calendar" },
-  { id: "digest", name: "Competitor digest", schedule: "Every day · 8:00", next: "Next in 17h", enabled: true, result: "passed", ago: "Today 8:00", icon: "globe" },
+  { id: "qa", name: "Weekly design QA", schedule: "Every Monday · 9:00", next: "Next in 2 days", enabled: true, result: "passed", ago: "5 days ago", icon: "palette" },
+  { id: "digest", name: "Competitor digest", schedule: "Every day · 8:00", next: "Next in 17h", enabled: true, result: "passed", ago: "Today 8:00", icon: "chart" },
   { id: "retro", name: "Sprint retro notes", schedule: "Every Friday · 16:00", next: "Paused", enabled: false, result: "passed", ago: "Fri 16:00", icon: "refresh" },
 ];
 
@@ -1904,7 +1948,7 @@ export function RecurringJobs(props: RecurringJobsProps) {
                     else={
                       <Reveal>
                         <Row gap={5}>
-                          <Icon name="check" size={10} tone="ok" />
+                          <Icon name="ok" size={10} tone="ok" />
                           <T size={10.5} tone="muted" numberOfLines={1}>Passed {job().ago ?? "recently"}</T>
                         </Row>
                       </Reveal>
@@ -2055,10 +2099,9 @@ function flattenFiles(nodes: FileNode[], open: string[], query: string, onlyChan
 
 function fileIcon(name: string): IconName {
   if (/\.tsx?$/.test(name)) return "code";
-  if (/\.css$/.test(name)) return "grid";
-  if (/\.svg$|\.png$/.test(name)) return "star";
-  if (/\.json$/.test(name)) return "sliders";
-  return "file";
+  if (/\.css$/.test(name)) return "palette";
+  if (/\.svg$|\.png$/.test(name)) return "image";
+  return "file-text";
 }
 
 const STATUS_COLOR = (status: FileStatus) => (status === "A" ? ui().c.ok : status === "D" ? ui().c.bad : ui().c.warn);
@@ -2137,11 +2180,11 @@ export function FileExplorer(props: FileExplorerProps) {
               <View style={{ width: 13, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                 <If when={folder}>
                   <Icon
-                    name="chevron-down"
+                    name="chev-r"
                     size={10}
                     tone="muted"
                     style={{
-                      transform: [{ rotate: expanded() ? 0 : -90 }],
+                      transform: [{ rotate: expanded() ? 90 : 0 }],
                       transitionProperty: "transform",
                       transitionDuration: ui().motion.fast,
                       transitionTimingFunction: ui().motion.ease,

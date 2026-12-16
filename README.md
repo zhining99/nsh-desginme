@@ -11,6 +11,8 @@ and dark mode, its motion and its gallery.
   Replay, usage code, copy.
 - **Three styles, two modes**: Blueprint, Soft and Studio, each with designme's exact
   palette, radii, shadows and motion pace; light and dark.
+- **SVG icon set**: all 120 designme sprite icons ship as tintable SVG assets, plus
+  Kubai line fallbacks; the terminal keeps compact glyphs.
 - **One TSX codebase** for web, macOS, Windows, Linux and the terminal. No Rust added.
 
 ## Run it
@@ -109,6 +111,8 @@ into JS per frame.
 App.tsx                        mounts the gallery, remounts it on a theme change
 src/theme.ts                   palettes, radii, shadows, motion, ui()
 src/primitives.tsx             shared type, surfaces, controls, icons, motion helpers
+src/icons.ts                   IconName -> SVG asset map with legacy aliases
+src/icons/                     120 designme SVG icons + Kubai line fallbacks
 src/designme/                  the components, grouped by section
 src/designme/index.ts          the library's public exports
 src/gallery/gallery.tsx        the gallery shell
@@ -119,7 +123,9 @@ docs/authoring.md              how a component and its entry are written
 
 ## Credits
 
-Components, visual design and motion are by [DesignMe](https://designme.agency) and
-the [designme-dev](https://github.com/bydesignme/designme-dev) project, MIT licensed.
-This repository is an independent TSX port to Native Shell; it keeps the design
-language and component behavior and reuses no React code.
+ Components, visual design and motion are by [DesignMe](https://designme.agency) and
+ the [designme-dev](https://github.com/bydesignme/designme-dev) project, MIT licensed.
+ This repository is an independent TSX port to Native Shell; it keeps the design
+ language and component behavior and reuses no React code. The icon assets come from
+ the designme inline sprite (MIT), with missing line symbols from
+ [Kubai Icons](https://icons.kubai.design/) (MIT).

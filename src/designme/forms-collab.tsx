@@ -20,7 +20,6 @@ import {
   Popover,
   Reveal,
   Row,
-  Segmented,
   Shimmer,
   Slider,
   Spinner,
@@ -184,7 +183,7 @@ type ToolbarRow =
 
 const TOOLBAR: ToolbarRow[] = [
   { kind: "tool", key: "undo", icon: "undo", label: "Undo", tip: "Undo", kbd: "⌘Z" },
-  { kind: "tool", key: "comment", icon: "message", label: "Comment", tip: "Comment", kbd: "C" },
+  { kind: "tool", key: "comment", icon: "edit", label: "Comment", tip: "Comment", kbd: "C" },
   { kind: "tool", key: "ask", icon: "spark", label: "Ask the agent", tip: "Ask the agent", kbd: "⌘J" },
   { kind: "sep", key: "sep" },
   { kind: "tool", key: "share", icon: "users", label: "Share", tip: "Share with your team" },
@@ -471,8 +470,7 @@ export function SearchInput(props: SearchInputProps = {}) {
     if (value.kind === "empty") {
       return (
         <Row gap={8} style={{ paddingHorizontal: 8, paddingVertical: 10 }}>
-          <Icon name="spark" size={13} tone="accentFg" />
-          <T size={12.5} tone="fg2" style={{ flex: 1 }}>{props.emptyLabel ?? "No matches. Press Enter to ask the agent."}</T>
+          <T size={11.5} tone="muted" style={{ flex: 1 }}>{props.emptyLabel ?? "No matches. Press Enter to ask the agent."}</T>
         </Row>
       );
     }
@@ -777,7 +775,7 @@ export function Form(props: FormProps) {
                   <Each of={[role() || "Select a role"]} key={(label) => label}>
                     {(label) => <T size={13} tone={role() ? "fg" : "muted"} style={{ flex: 1 }}>{label()}</T>}
                   </Each>
-                  <Icon name="chevron-down" size={12} tone="muted" style={{ rotate: roleOpen() ? "180deg" : "0deg", transitionProperty: "transform", transitionDuration: reduceMotion() ? 0 : ui().motion.fast }} />
+                  <Icon name="chev-d" size={12} tone="muted" style={{ rotate: roleOpen() ? "180deg" : "0deg", transitionProperty: "transform", transitionDuration: reduceMotion() ? 0 : ui().motion.fast }} />
                 </View>
                 {errors().role ? <FormError>{errors().role}</FormError> : null}
               </Col>
@@ -924,7 +922,7 @@ export function Banner(props: BannerProps) {
   const tone = props.tone ?? "info";
   const tint = () => tone === "warning" ? ui().c.warnBg : tone === "neutral" ? ui().c.chip : ui().c.accentBg;
   const mark = () => tone === "warning" ? ui().c.warnMark : tone === "neutral" ? ui().c.fg2 : ui().c.accentFg;
-  const icon = props.icon ?? (tone === "warning" ? "alert" : "sparkles");
+  const icon = props.icon ?? (tone === "warning" ? "alert" : "spark");
 
   if (props.inline) {
     return (
@@ -1050,7 +1048,7 @@ export function BannerDemo() {
           description={memory()
             ? "Memory is on for Acme Labs. The agent keeps what it learned here, thread after thread."
             : "The agent remembers what it learned here, in every thread that follows."}
-          icon="sparkles"
+          icon="spark"
           action={{ label: memory() ? "Memory on" : "Turn on memory", onPress: () => memory.set(true) }}
           secondary={{ label: "See how it works", onPress: () => memory.set(!memory()) }}
           onDismiss={() => info.set(false)}
@@ -1154,7 +1152,7 @@ function AgentMark(props: { size?: number }) {
   const size = props.size ?? 24;
   return (
     <View style={{ width: size, height: size, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: ui().c.accentBg, flexShrink: 0 }}>
-      <Icon name="sparkles" size={Math.round(size * 0.52)} color={ui().c.accentFg} />
+      <Icon name="spark" size={Math.round(size * 0.52)} color={ui().c.accentFg} />
     </View>
   );
 }
@@ -1181,7 +1179,7 @@ function Reaction(props: { count: number; mine: boolean; onPress: () => void }) 
       }}
       hoverStyle={{ backgroundColor: props.mine ? ui().c.accentBg : ui().c.row }}
     >
-      <Icon name="thumb-up" size={11} tone={props.mine ? "accentFg" : "muted"} />
+      <Icon name="up-thumb" size={11} tone={props.mine ? "accentFg" : "muted"} />
       <T size={11.5} tone={props.mine ? "accentFg" : "fg2"}>{props.count}</T>
     </Row>
   );
@@ -1403,14 +1401,14 @@ export function Comments(props: CommentsProps = {}) {
                 }}
                 hoverStyle={ready() ? { backgroundColor: ui().c.accent2 } : undefined}
               >
-                <Icon name={sent() > 0 ? "check" : "arrow-up"} size={14} color={ready() ? ui().c.onAccent : ui().c.dis} />
+                <Icon name={sent() > 0 ? "check" : "up"} size={14} color={ready() ? ui().c.onAccent : ui().c.dis} />
               </View>
             </Row>
           </Fold>
 
           <Fold open={resolved()} style={{ pointerEvents: resolved() ? "auto" : "none" }}>
             <Row gap={8} style={{ paddingTop: 12, borderTopWidth: 1, borderColor: ui().c.line }}>
-              <Icon name="check-circle" size={13} color={ui().c.okMark} />
+              <Icon name="ok" size={13} color={ui().c.okMark} />
               <T size={12} tone="fg2" style={{ flex: 1 }}>Resolved by {props.resolvedBy ?? user.name}</T>
               <View role="button" focusable onPress={() => resolve(false)} style={{ cursor: "pointer", paddingHorizontal: 4 }}>
                 <T size={12} weight={500} tone="accentFg">Reopen</T>
@@ -1444,7 +1442,7 @@ const INBOX: NotificationItem[] = [
     subject: "Pricing audit",
     rest: "finished with 2 notes",
     time: "4 min ago",
-    icon: "check",
+    icon: "ok",
     tone: "ok",
     read: false,
   },
@@ -1733,10 +1731,10 @@ const SHORTCUT_ROWS: ProfileMenuShortcut[] = [
   { keys: ["?"], label: "This menu" },
 ];
 
-const THEME_OPTIONS: { value: ProfileMenuTheme; label: string }[] = [
-  { value: "system", label: "System" },
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
+const THEME_OPTIONS: { value: ProfileMenuTheme; label: string; icon: IconName }[] = [
+  { value: "system", label: "System", icon: "monitor" },
+  { value: "light", label: "Light", icon: "sun" },
+  { value: "dark", label: "Dark", icon: "moon" },
 ];
 
 /** The account menu behind an avatar: who is signed in, their status, theme, account rows, shortcuts and sign out. */
@@ -1779,8 +1777,8 @@ export function ProfileMenu(props: ProfileMenuProps = {}) {
   };
   const menuItems = (): ProfileMenuItem[] => props.items ?? [
     { key: "account", icon: "user", label: "Account settings", shortcut: "⌘,", onPress: () => act("Account settings") },
-    { key: "workspace", icon: "settings", label: "Workspace settings", shortcut: "⌘⇧,", onPress: () => act("Workspace settings") },
-    { key: "shortcuts", icon: "command", label: props.shortcutsLabel ?? "Keyboard shortcuts", shortcut: "?", keepOpen: true, onPress: () => view.set("keys") },
+    { key: "workspace", icon: "sliders", label: "Workspace settings", shortcut: "⌘⇧,", onPress: () => act("Workspace settings") },
+    { key: "shortcuts", icon: "keyboard", label: props.shortcutsLabel ?? "Keyboard shortcuts", shortcut: "?", keepOpen: true, onPress: () => view.set("keys") },
   ];
 
   effect(() => {
@@ -1872,7 +1870,7 @@ export function ProfileMenu(props: ProfileMenuProps = {}) {
               >
                 <Avatar initials={initials} size={26} color={user.color ?? "l"} />
                 <Icon
-                  name="chevron-down"
+                  name="chev-d"
                   size={12}
                   tone="muted"
                   style={{ rotate: open() ? "180deg" : "0deg", transitionProperty: "transform", transitionDuration: reduceMotion() ? 0 : ui().motion.base, transitionTimingFunction: ui().motion.ease }}
@@ -1890,7 +1888,7 @@ export function ProfileMenu(props: ProfileMenuProps = {}) {
               <Fold open={view() === "keys"} style={{ pointerEvents: view() === "keys" ? "auto" : "none" }}>
                 <Col gap={0}>
                   <Row gap={6} style={{ padding: 8, height: 36 }}>
-                    <IconButton icon="chevron-left" size={24} label="Back to the menu" onPress={() => view.set("menu")} />
+                    <IconButton icon="x" size={24} label="Close shortcuts" onPress={() => view.set("menu")} />
                     <T size={13} weight={500} style={{ flex: 1 }}>{props.shortcutsLabel ?? "Keyboard shortcuts"}</T>
                   </Row>
                   <Divider style={{ marginVertical: 4 }} />
@@ -1940,13 +1938,32 @@ export function ProfileMenu(props: ProfileMenuProps = {}) {
 
                   <Divider style={{ marginVertical: 5 }} />
                   <Row gap={8} style={{ height: 34, paddingHorizontal: 8 }}>
-                    <Icon name="sun" size={13} tone="muted" />
+                    <Icon name="moon" size={13} tone="muted" />
                     <T size={12.5} tone="fg2" style={{ flex: 1 }}>{props.themeLabel ?? "Theme"}</T>
-                    <Segmented
-                      options={THEME_OPTIONS.map((option) => option.label)}
-                      value={themeIndex()}
-                      onChange={(index) => chooseTheme(THEME_OPTIONS[index].value)}
-                    />
+                    <Row gap={2} style={{ padding: 2, borderRadius: ui().r.pill, backgroundColor: ui().c.chip }}>
+                      <Each of={THEME_OPTIONS} key={(option) => option.value}>
+                        {(option, index) => (
+                          <View
+                            role="button"
+                            focusable
+                            accessibilityLabel={option().label}
+                            accessibilityState={{ checked: themeIndex() === index() }}
+                            onPress={() => chooseTheme(option().value)}
+                            style={{
+                              width: 32, height: 24, borderRadius: ui().r.pill,
+                              alignItems: "center", justifyContent: "center", cursor: "pointer",
+                              backgroundColor: themeIndex() === index() ? ui().c.surface : "transparent",
+                              boxShadow: themeIndex() === index() ? "0 1px 2px rgba(0,0,0,0.08)" : undefined,
+                              transitionProperty: "background-color, box-shadow",
+                              transitionDuration: reduceMotion() ? 0 : ui().motion.fast,
+                            }}
+                            hoverStyle={{ backgroundColor: themeIndex() === index() ? ui().c.surface : ui().c.hover }}
+                          >
+                            <Icon name={option().icon} size={14} tone={themeIndex() === index() ? "fg" : "fg2"} />
+                          </View>
+                        )}
+                      </Each>
+                    </Row>
                   </Row>
                   <Divider style={{ marginVertical: 5 }} />
 
@@ -1966,7 +1983,7 @@ export function ProfileMenu(props: ProfileMenuProps = {}) {
                   </Each>
 
                   <Divider style={{ marginVertical: 5 }} />
-                  <GlideRow icon="arrow-right" label={props.signOutLabel ?? "Sign out"} onPress={signOut} />
+                  <GlideRow icon="logout" label={props.signOutLabel ?? "Sign out"} onPress={signOut} />
                 </Col>
               </Fold>
             </Reveal>
@@ -2114,14 +2131,14 @@ export function ContextMenu(props: ContextMenuProps = {}) {
       key: "edit",
       items: [
         { key: "copy", icon: "copy", label: "Copy", shortcut: "⌘C", onPress: () => say("Copied") },
-        { key: "quote", icon: "corner", label: "Quote reply", shortcut: "⌘⇧R", onPress: () => say("Quoted") },
+        { key: "quote", icon: "quote", label: "Quote reply", shortcut: "⌘⇧R", onPress: () => say("Quoted") },
       ],
     },
     {
       key: "agent",
       items: [
-        { key: "ask", icon: "sparkles", label: "Ask the agent", onPress: ask },
-        { key: "pin", icon: "bookmark", label: "Pin to thread", checked: pinned(), onPress: togglePin },
+        { key: "ask", icon: "spark", label: "Ask the agent", onPress: ask },
+        { key: "pin", icon: "pin", label: "Pin to thread", checked: pinned(), onPress: togglePin },
       ],
     },
     {
@@ -2201,7 +2218,12 @@ export function ContextMenu(props: ContextMenuProps = {}) {
                 <AgentMark size={22} />
                 <T size={13} weight={500}>{agentName}</T>
                 <T size={12} tone="muted">{props.time ?? "2m"}</T>
-                {pinned() ? <Tag tone="ok">Pinned</Tag> : null}
+                {pinned() ? (
+                  <Row gap={4}>
+                    <Icon name="pin" size={12} tone="muted" />
+                    <T size={11.5} tone="muted">Pinned</T>
+                  </Row>
+                ) : null}
                 <View style={{ flex: 1 }} />
                 <If when={!!flash()}>
                   <Each of={[flashAt()]} key={(count) => count}>
@@ -2211,7 +2233,7 @@ export function ContextMenu(props: ContextMenuProps = {}) {
               </Row>
               <T size={13.5} style={{ lineHeight: 21 }}>{reply}</T>
               <Row gap={6}>
-                <Icon name="corner" size={12} tone="muted" />
+                <Icon name="info" size={12} tone="muted" />
                 <T size={11.5} tone="muted">{props.hint ?? "Press, right-click or long-press for actions."}</T>
               </Row>
             </Col>
@@ -2222,7 +2244,7 @@ export function ContextMenu(props: ContextMenuProps = {}) {
       <Fold open={!!answer() || answering()} style={{ pointerEvents: "none" }}>
         <Col gap={4} style={{ paddingHorizontal: 4 }}>
           <Row gap={6}>
-            <Icon name="sparkles" size={12} tone="accentFg" />
+            <Icon name="spark" size={12} tone="accentFg" />
             <T size={10.5} weight={500} tone="muted" caps style={{ letterSpacing: 0.6 }}>Summary</T>
             {answering() ? <Spinner size={9} color={ui().c.accentMark} /> : null}
           </Row>
@@ -2501,7 +2523,7 @@ export function SetLimit(props: SetLimitProps) {
             }}
           >
             <Icon
-              name={status().tone === "ok" ? "check" : "alert"}
+              name={status().tone === "ok" ? "ok" : "alert"}
               size={13}
               color={status().tone === "ok" ? ui().c.okMark : status().tone === "warn" ? ui().c.warnMark : ui().c.bad}
               style={{ marginTop: 2 }}

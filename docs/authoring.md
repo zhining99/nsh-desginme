@@ -11,6 +11,8 @@ motion) is checked out at `/tmp/designme-dev`; the React source of every compone
 ```
 src/theme.ts                 ui(): palette, radii, shadows, motion for the current style
 src/primitives.tsx           T, Row, Col, Panel, Pill, Chip, Tag, Icon, Field, ...
+src/icons.ts                 ICON_ASSETS: IconName -> SVG asset, with legacy aliases
+src/icons/                   the designme SVG sprite (120 icons) + Kubai fallbacks
 src/designme/<group>.tsx     the components themselves, exported by name
 src/gallery/entries/<group>.tsx  one ComponentEntry per component
 src/gallery/gallery.tsx      the shell (do not edit from a component task)
@@ -42,6 +44,16 @@ src/gallery/types.ts         ComponentEntry, Category, CATEGORIES
 - Timers go in `effect(() => { const id = setInterval(...); return () => clearInterval(id); })`.
 - Inputs: `Field` wraps `nsh/base`'s `Input` with the library's surface and focus edge.
   Use `onPress`, `role="button"`, `focusable` on pressable views.
+
+## Icons
+
+`<Icon name="..." size={16} tone="muted" />` renders a real SVG asset everywhere except
+the terminal, which falls back to the compact glyph table in `primitives.tsx`. Use the
+canonical designme sprite names (`chev-d`, `chev-r`, `file-text`, `up-thumb`, `ok`,
+`spark`, `figma`, …) so drawings stay identical to the reference. The old aliases
+(`chevron-down`, `thumb-up`, `check-circle`, `paperclip`, …) still resolve through
+`ICON_ASSETS`, but new code should use the canonical names. Do not use Unicode
+characters as icons in components.
 
 ## Motion
 
