@@ -18,13 +18,13 @@ import {
   Divider,
   Fold,
   GlideSurface,
+  Icon,
   Panel,
   Pill,
   Reveal,
   Row,
   Shimmer,
   Spinner,
-  glyph,
   staggerDelay,
   toneColor,
   type IconName,
@@ -69,30 +69,6 @@ function TT(props: {
       ]}
     >
       {props.children}
-    </Text>
-  );
-}
-
-/** A line glyph that follows a changing name or colour. */
-function Glyph(props: { name: IconName; size?: number; tone?: Tone; color?: string; style?: StyleProp<ViewStyle> }) {
-  return (
-    <Text
-      accessibilityElementsHidden
-      style={[
-        {
-          width: props.size ?? 16,
-          height: props.size ?? 16,
-          lineHeight: props.size ?? 16,
-          fontFamily: ui().sans,
-          fontSize: Math.round((props.size ?? 16) * 0.88),
-          color: props.color ?? toneColor(props.tone ?? "fg2"),
-          textAlign: "center",
-          textAlignVertical: "center",
-        },
-        props.style,
-      ]}
-    >
-      {glyph(props.name)}
     </Text>
   );
 }
@@ -182,20 +158,11 @@ function ActionIcon(props: {
       activeStyle={props.disabled ? undefined : { backgroundColor: ui().c.rowOn }}
       focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
     >
-      <Text
-        accessibilityElementsHidden
-        style={{
-          width: Math.round(size * 0.53),
-          height: Math.round(size * 0.53),
-          lineHeight: Math.round(size * 0.53),
-          fontFamily: ui().sans,
-          fontSize: Math.round(size * 0.53 * 0.88),
-          textAlign: "center",
-          color: props.disabled ? ui().c.dis : props.active ? props.activeFg ?? ui().c.accentFg : ui().c.fg2,
-        }}
-      >
-        {glyph(props.icon)}
-      </Text>
+      <Icon
+        name={props.icon}
+        size={Math.round(size * 0.53)}
+        color={props.disabled ? ui().c.dis : props.active ? props.activeFg ?? ui().c.accentFg : ui().c.fg2}
+      />
     </View>
   );
 }
@@ -255,20 +222,7 @@ function Btn(props: {
       focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
     >
       <If when={props.icon !== undefined}>
-        <Text
-          accessibilityElementsHidden
-          style={{
-            width: 13,
-            height: 13,
-            lineHeight: 13,
-            fontFamily: ui().sans,
-            fontSize: 11,
-            textAlign: "center",
-            color: props.disabled ? ui().c.dis : primary ? ui().c.onAccent : ui().c.fg2,
-          }}
-        >
-          {glyph(props.icon ?? "check")}
-        </Text>
+        <Icon name={props.icon ?? "check"} size={13} color={props.disabled ? ui().c.dis : primary ? ui().c.onAccent : ui().c.fg2} />
       </If>
       <Text
         style={{
@@ -318,7 +272,7 @@ function SpinButton(props: { tick: number; label: string; onPress: () => void })
               animationIterationCount: 1,
             }}
           >
-            <Glyph name="refresh" size={15} tone="fg2" />
+            <Icon name="refresh" size={15} tone="fg2" />
           </View>
         </View>
       )}
@@ -594,7 +548,7 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
           <TT size={13} weight={500}>{s.title}</TT>
           <TT size={12} tone="muted">{s.detail}</TT>
         </Col>
-        <Glyph name="external" size={13} tone="muted" />
+        <Icon name="ext" size={13} tone="muted" />
       </Row>
     </Panel>
   );
@@ -639,8 +593,8 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
             hoverStyle={{ backgroundColor: ui().c.row }}
           >
             <TT size={13.5} tone="muted">3 steps · 2s</TT>
-            <Glyph
-              name="chevron-down"
+            <Icon
+              name="chev-d"
               size={11}
               tone="muted"
               style={{
@@ -710,7 +664,7 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
                   transitionTimingFunction: ui().motion.easePop,
                 }}
               >
-                <ActionIcon icon="thumb-up" label="Good answer" active={rating() === "good"} activeBg={ui().c.okBg} activeFg={ui().c.ok} onPress={up} />
+                <ActionIcon icon="up-thumb" label="Good answer" active={rating() === "good"} activeBg={ui().c.okBg} activeFg={ui().c.ok} onPress={up} />
               </View>
               <View
                 style={{
@@ -720,7 +674,7 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
                   transitionTimingFunction: ui().motion.easePop,
                 }}
               >
-                <ActionIcon icon="thumb-down" label="Bad answer" active={rating() === "bad"} activeBg={ui().c.badBg} activeFg={ui().c.bad} onPress={down} />
+                <ActionIcon icon="down-thumb" label="Bad answer" active={rating() === "bad"} activeBg={ui().c.badBg} activeFg={ui().c.bad} onPress={down} />
               </View>
               <ActionIcon icon="refresh" label="Try again" onPress={() => start(question())} />
             </Row>
@@ -766,8 +720,8 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
                 </Each>
               </Row>
               <TT size={12.5} tone="fg2">{sources.length} {sources.length === 1 ? "source" : "sources"}</TT>
-              <Glyph
-                name="chevron-down"
+              <Icon
+                name="chev-d"
                 size={11}
                 tone="muted"
                 style={{
@@ -820,7 +774,7 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
                     </View>
                     <TT size={13} style={{ flexShrink: 0 }}>{s().title}</TT>
                     <TT size={12} tone="muted" numberOfLines={1} style={{ flex: 1 }}>{s().detail}</TT>
-                    <Glyph name="external" size={11} tone="muted" />
+                    <Icon name="ext" size={11} tone="muted" />
                   </View>
                   </Reveal>
                 )}
@@ -857,7 +811,7 @@ export function LiveAnswer(props: LiveAnswerProps = {}) {
                 }}
                 hoverStyle={{ boxShadow: `inset 0 0 0 1px ${ui().c.faint}` }}
               >
-                <Glyph name="chevron-right" size={11} tone="muted" />
+                <Icon name="chev-r" size={11} tone="muted" />
                 <TT size={13} tone="fg2">{q()}</TT>
               </View>
               </Reveal>
@@ -894,18 +848,26 @@ export interface ComposerOption {
 }
 
 const CONTEXTS: ComposerOption[] = [
-  { value: "Pricing page", detail: "Figma · this file", icon: "folder" },
-  { value: "Onboarding.fig", detail: "Figma frame", icon: "file" },
+  { value: "Pricing page", detail: "Figma · this file", icon: "figma" },
+  { value: "Onboarding.fig", detail: "Figma frame", icon: "figma" },
   { value: "Website repo", detail: "main branch", icon: "code" },
 ];
 const MODES: ComposerOption[] = [
-  { value: "Chat", detail: "Answer only, change nothing", icon: "message" },
-  { value: "Plan", detail: "Propose steps before it starts", icon: "layers" },
-  { value: "Build", detail: "Change files on a new branch", icon: "tools" },
+  { value: "Chat", detail: "Answer only, change nothing", icon: "eye" },
+  { value: "Plan", detail: "Propose steps before it starts", icon: "list" },
+  { value: "Build", detail: "Change files on a new branch", icon: "edit" },
 ];
 
 function clock(seconds: number) {
   return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds) % 60).padStart(2, "0");
+}
+
+function attachmentIcon(file: ComposerAttachment): IconName {
+  const type = (file.type ?? "").toLowerCase();
+  const label = file.label.toLowerCase();
+  if (type.includes("figma") || label.endsWith(".fig")) return "figma";
+  if (type.includes("image") || /\.(png|jpe?g|gif|webp|svg)$/.test(label)) return "image";
+  return "file-text";
 }
 
 function ChipSelect(props: { icon: IconName; label: string; open: boolean; onPress: () => void }) {
@@ -931,31 +893,19 @@ function ChipSelect(props: { icon: IconName; label: string; open: boolean; onPre
       }}
       hoverStyle={{ backgroundColor: ui().c.row }}
     >
-      <Text
-        accessibilityElementsHidden
-        style={{ width: 14, height: 14, lineHeight: 14, fontFamily: ui().sans, fontSize: 12, textAlign: "center", color: ui().c.muted }}
-      >
-        {glyph(props.icon)}
-      </Text>
+      <Icon name={props.icon} size={14} tone="muted" />
       <Text style={{ fontFamily: ui().sans, fontSize: 13, lineHeight: 20, color: ui().c.fg2 }}>{props.label}</Text>
-      <Text
-        accessibilityElementsHidden
+      <Icon
+        name="chev-d"
+        size={11}
+        tone="muted"
         style={{
-          width: 11,
-          height: 11,
-          lineHeight: 11,
-          fontFamily: ui().sans,
-          fontSize: 10,
-          textAlign: "center",
-          color: ui().c.muted,
           transform: [{ rotate: props.open ? "180deg" : "0deg" }],
           transitionProperty: "transform",
           transitionDuration: ui().motion.base,
           transitionTimingFunction: ui().motion.ease,
         }}
-      >
-        {glyph("chevron-down")}
-      </Text>
+      />
     </View>
   );
 }
@@ -1115,7 +1065,7 @@ export function Composer(props: ComposerProps = {}) {
                   cursor: "pointer",
                 }}
               >
-                <Glyph name={option().icon ?? (menu() === "context" ? "folder" : "message")} size={14} tone="muted" />
+                <Icon name={option().icon ?? (menu() === "context" ? "figma" : "eye")} size={14} tone="muted" />
                 <Col gap={0} style={{ flex: 1 }}>
                   <TT size={12.5}>{option().label ?? option().value}</TT>
                   <If when={option().detail !== undefined}>
@@ -1123,7 +1073,7 @@ export function Composer(props: ComposerProps = {}) {
                   </If>
                 </Col>
                 <If when={(menu() === "context" ? context() : mode()) === option().value}>
-                  <Glyph name="check" size={12} tone="accentFg" />
+                  <Icon name="check" size={12} tone="accentFg" />
                 </If>
               </GlideSurface>
             )}
@@ -1168,7 +1118,7 @@ export function Composer(props: ComposerProps = {}) {
                         transitionTimingFunction: ui().motion.ease,
                       }}
                     >
-                      <Glyph name="file" size={12} tone="muted" />
+                      <Icon name={attachmentIcon(file())} size={12} tone="muted" />
                       <TT size={12.5}>{file().label}</TT>
                       <ActionIcon icon="x" label={`Remove ${file().label}`} size={18} onPress={() => removeAttachment(file().key)} />
                     </Row>
@@ -1208,10 +1158,10 @@ export function Composer(props: ComposerProps = {}) {
           when={listening()}
           else={
             <Row gap={4}>
-              <ActionIcon icon="paperclip" label="Attach a file" size={32} onPress={addAttachment} />
-              <ChipSelect icon={contextOption().icon ?? "folder"} label={contextOption().value} open={menu() === "context"} onPress={() => menu.set(menu() === "context" ? null : "context")} />
+              <ActionIcon icon="clip" label="Attach a file" size={32} onPress={addAttachment} />
+              <ChipSelect icon={contextOption().icon ?? "figma"} label={contextOption().value} open={menu() === "context"} onPress={() => menu.set(menu() === "context" ? null : "context")} />
               <View style={{ flex: 1 }} />
-              <ChipSelect icon={modeOption().icon ?? "message"} label={modeOption().value} open={menu() === "mode"} onPress={() => menu.set(menu() === "mode" ? null : "mode")} />
+              <ChipSelect icon={modeOption().icon ?? "eye"} label={modeOption().value} open={menu() === "mode"} onPress={() => menu.set(menu() === "mode" ? null : "mode")} />
               <ActionIcon icon="mic" label="Dictate" size={32} onPress={startListening} />
               <View
                 role="button"
@@ -1235,7 +1185,7 @@ export function Composer(props: ComposerProps = {}) {
                 activeStyle={{ opacity: 0.82 }}
                 focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
               >
-                <Glyph name={busy() ? "stop" : "arrow-up"} size={15} color={busy() || canSend() ? ui().c.onAccent : ui().c.dis} />
+                <Icon name={busy() ? "stop" : "up"} size={15} color={busy() || canSend() ? ui().c.onAccent : ui().c.dis} />
               </View>
             </Row>
           }
@@ -1439,11 +1389,11 @@ export function AnswerActionBar(props: AnswerActionBarProps = {}) {
           <SpinButton tick={spin()} label="Regenerate" onPress={regenerate} />
           <If when={versions.length > 1}>
             <Row gap={0} align="center">
-              <ActionIcon icon="chevron-left" label="Previous version" size={24} disabled={at() === 0} onPress={() => goVersion(at() - 1)} />
+              <ActionIcon icon="chev-l" label="Previous version" size={24} disabled={at() === 0} onPress={() => goVersion(at() - 1)} />
               <TT size={12} tone="muted" style={{ minWidth: 32, textAlign: "center", fontVariant: ["tabular-nums"] }}>
                 {at() + 1} / {versions.length}
               </TT>
-              <ActionIcon icon="chevron-right" label="Next version" size={24} disabled={at() === versions.length - 1} onPress={() => goVersion(at() + 1)} />
+              <ActionIcon icon="chev-r" label="Next version" size={24} disabled={at() === versions.length - 1} onPress={() => goVersion(at() + 1)} />
             </Row>
           </If>
           <View style={{ width: 1, height: 16, backgroundColor: hair(), marginHorizontal: 4 }} />
@@ -1455,7 +1405,7 @@ export function AnswerActionBar(props: AnswerActionBarProps = {}) {
               transitionTimingFunction: ui().motion.easePop,
             }}
           >
-            <ActionIcon icon="thumb-up" label="Good answer" active={rating() === "up"} activeBg={ui().c.okBg} activeFg={ui().c.ok} onPress={() => rate("up")} />
+            <ActionIcon icon="up-thumb" label="Good answer" active={rating() === "up"} activeBg={ui().c.okBg} activeFg={ui().c.ok} onPress={() => rate("up")} />
           </View>
           <View
             style={{
@@ -1465,7 +1415,7 @@ export function AnswerActionBar(props: AnswerActionBarProps = {}) {
               transitionTimingFunction: ui().motion.easePop,
             }}
           >
-            <ActionIcon icon="thumb-down" label="Bad answer" active={rating() === "down"} activeBg={ui().c.badBg} activeFg={ui().c.bad} onPress={() => rate("down")} />
+            <ActionIcon icon="down-thumb" label="Bad answer" active={rating() === "down"} activeBg={ui().c.badBg} activeFg={ui().c.bad} onPress={() => rate("down")} />
           </View>
           <View style={{ width: 1, height: 16, backgroundColor: hair(), marginHorizontal: 4 }} />
           <View
@@ -1489,7 +1439,11 @@ export function AnswerActionBar(props: AnswerActionBarProps = {}) {
             }}
             hoverStyle={{ backgroundColor: reading() !== "idle" ? ui().c.accentBg : ui().c.row }}
           >
-            <Glyph name={reading() === "playing" ? "pause" : "play"} size={12} color={reading() !== "idle" ? ui().c.accentFg : ui().c.fg2} />
+            <Icon
+              name={reading() === "playing" ? "pause" : reading() === "paused" ? "play" : "vol"}
+              size={12}
+              color={reading() !== "idle" ? ui().c.accentFg : ui().c.fg2}
+            />
             <View style={{ marginLeft: 5 }}>
               <Waveform
                 playing={reading() === "playing"}
@@ -1541,7 +1495,7 @@ export function AnswerActionBar(props: AnswerActionBarProps = {}) {
             </Row>
             <If when={reason() !== ""}>
               <Row gap={6}>
-                <Glyph name="check" size={12} color={ui().c.okMark} />
+                <Icon name="ok" size={12} color={ui().c.okMark} />
                 <TT size={12.5} tone="muted">Noted · {reason()}</TT>
               </Row>
             </If>
@@ -1648,11 +1602,11 @@ export function ResponseVersions(props: ResponseVersionsProps = {}) {
         </View>
 
         <Row gap={2} align="center" style={{ marginLeft: -6 }}>
-          <ActionIcon icon="chevron-left" label="Previous version" disabled={at() === 0 || phase() !== "idle"} onPress={() => move(at() - 1)} />
+          <ActionIcon icon="chev-l" label="Previous version" disabled={at() === 0 || phase() !== "idle"} onPress={() => move(at() - 1)} />
           <TT size={12} tone="muted" style={{ minWidth: 34, textAlign: "center", fontVariant: ["tabular-nums"] }}>
             {at() + 1} / {versions.length}
           </TT>
-          <ActionIcon icon="chevron-right" label="Next version" disabled={at() === versions.length - 1 || phase() !== "idle"} onPress={() => move(at() + 1)} />
+          <ActionIcon icon="chev-r" label="Next version" disabled={at() === versions.length - 1 || phase() !== "idle"} onPress={() => move(at() + 1)} />
           <SpinButton tick={spin()} label="Regenerate" onPress={regenerate} />
           <ActionIcon icon={copied() ? "check" : "copy"} label={copied() ? "Copied to clipboard" : "Copy"} active={copied()} activeFg={ui().c.okMark} onPress={copy} />
           <If when={status() !== ""}>
@@ -1800,7 +1754,7 @@ export function ModelPicker(props: ModelPickerProps = {}) {
                       <Row gap={6}>
                         <TT size={13} weight={500}>{option().name}</TT>
                         <If when={selected()}>
-                          <Glyph name="check" size={11} tone="accentFg" />
+                          <Icon name="check" size={11} tone="accentFg" />
                         </If>
                       </Row>
                       <TT size={12} tone="muted" numberOfLines={1}>{option().note}</TT>
@@ -1816,7 +1770,7 @@ export function ModelPicker(props: ModelPickerProps = {}) {
             <Divider style={{ marginVertical: 6 }} />
 
             <Row gap={8} style={{ paddingHorizontal: 10, paddingBottom: 4 }}>
-              <Glyph name="sparkles" size={13} tone="muted" />
+              <Icon name="brain" size={13} tone="muted" />
               <Col gap={0} style={{ flex: 1 }}>
                 <TT size={13} weight={500}>Thinking</TT>
                 <TT size={12} tone="muted">{effortOption().detail}</TT>
@@ -1895,8 +1849,8 @@ export function ModelPicker(props: ModelPickerProps = {}) {
           </View>
           <TT size={13} weight={500}>{picked().name}</TT>
           <TT size={12.5} tone="muted">{effortOption().label}</TT>
-          <Glyph
-            name="chevron-down"
+          <Icon
+            name="chev-d"
             size={11}
             tone="muted"
             style={{
@@ -1911,7 +1865,7 @@ export function ModelPicker(props: ModelPickerProps = {}) {
       </View>
 
       <Row gap={6} style={{ paddingHorizontal: 2 }}>
-        <Glyph name="check-circle" size={12} color={ui().c.okMark} />
+        <Icon name="ok" size={12} color={ui().c.okMark} />
         <TT size={12.5} tone="muted">
           Set for this chat: {picked().name}, {effortOption().label.toLowerCase()} thinking
         </TT>
@@ -2054,7 +2008,7 @@ export function AttachmentTray(props: AttachmentTrayProps = {}) {
                 marginBottom: 2,
               }}
             >
-              <Glyph name="upload" size={14} tone="fg2" />
+              <Icon name="upload" size={14} tone="fg2" />
             </View>
             <TT size={13} weight={500}>Drop files here</TT>
             <Row gap={4}>
@@ -2137,7 +2091,7 @@ export function AttachmentTray(props: AttachmentTrayProps = {}) {
                           flexShrink: 0,
                         }}
                       >
-                        <Glyph name="check" size={10} color={ui().c.surface} />
+                        <Icon name="check" size={10} color={ui().c.surface} />
                       </View>
                     </If>
                     <ActionIcon icon="x" label={`Remove ${file().name}`} onPress={() => remove(file())} />
@@ -2150,7 +2104,7 @@ export function AttachmentTray(props: AttachmentTrayProps = {}) {
 
           <Row gap={6} style={{ minHeight: 18 }}>
             <If when={readable() > 0}>
-              <Glyph name="check" size={12} tone="ok" />
+              <Icon name="check" size={12} tone="ok" />
               <TT size={12.5} tone="muted">The agent can read {readable()} {readable() === 1 ? "file" : "files"} now</TT>
             </If>
             <If when={files().length === 0}>
@@ -2189,7 +2143,7 @@ function CompactComposer(props: { placeholder?: string; onSend?: (text: string) 
           paddingHorizontal: 10,
         }}
       >
-        <Glyph name="paperclip" size={15} tone="muted" />
+        <Icon name="clip" size={15} tone="muted" />
         <If when={chip()}>
           <Row
             gap={5}
@@ -2201,7 +2155,7 @@ function CompactComposer(props: { placeholder?: string; onSend?: (text: string) 
               backgroundColor: ui().c.chip,
             }}
           >
-            <Glyph name="file" size={11} tone="muted" />
+            <Icon name="file-text" size={11} tone="muted" />
             <TT size={11.5}>brand-guide.pdf</TT>
             <ActionIcon icon="x" label="Remove attachment brand-guide.pdf" size={16} onPress={() => chip.set(false)} />
           </Row>
@@ -2239,12 +2193,12 @@ function CompactComposer(props: { placeholder?: string; onSend?: (text: string) 
           }}
           hoverStyle={{ backgroundColor: text().trim() ? ui().c.accent2 : ui().c.disFill }}
         >
-          <Glyph name="arrow-up" size={13} color={text().trim() ? ui().c.onAccent : ui().c.dis} />
+          <Icon name="up" size={13} color={text().trim() ? ui().c.onAccent : ui().c.dis} />
         </View>
       </Row>
       <If when={sent()}>
         <Row gap={6} style={{ paddingHorizontal: 4 }}>
-          <Glyph name="check" size={11} color={ui().c.okMark} />
+          <Icon name="check" size={11} color={ui().c.okMark} />
           <TT size={12} tone="muted">Sent to the agent</TT>
         </Row>
       </If>
@@ -2284,7 +2238,7 @@ function CheckBoxMark(props: { on: boolean }) {
           transitionTimingFunction: ui().motion.easePop,
         }}
       >
-        <Glyph name="check" size={11} color={ui().c.onAccent} />
+        <Icon name="check" size={11} color={ui().c.onAccent} />
       </View>
     </View>
   );
@@ -2366,7 +2320,7 @@ export function FeedbackSheet(props: FeedbackSheetProps = {}) {
             transitionTimingFunction: ui().motion.easePop,
           }}
         >
-          <ActionIcon icon="thumb-up" label="Good answer" active={rating() === "up"} activeBg={ui().c.okBg} activeFg={ui().c.ok} onPress={up} />
+          <ActionIcon icon="up-thumb" label="Good answer" active={rating() === "up"} activeBg={ui().c.okBg} activeFg={ui().c.ok} onPress={up} />
         </View>
         <View
           style={{
@@ -2376,7 +2330,7 @@ export function FeedbackSheet(props: FeedbackSheetProps = {}) {
             transitionTimingFunction: ui().motion.easePop,
           }}
         >
-          <ActionIcon icon="thumb-down" label="Bad answer" active={rating() === "down"} activeBg={ui().c.badBg} activeFg={ui().c.bad} onPress={down} />
+          <ActionIcon icon="down-thumb" label="Bad answer" active={rating() === "down"} activeBg={ui().c.badBg} activeFg={ui().c.bad} onPress={down} />
         </View>
         <If when={rating() === "up"}>
           <TT size={12.5} tone="muted" style={{ marginLeft: 6 }}>Thanks, noted</TT>
@@ -2469,7 +2423,7 @@ export function FeedbackSheet(props: FeedbackSheetProps = {}) {
       <If when={sent()}>
         <Reveal>
           <Row gap={8} style={{ paddingVertical: 2 }}>
-            <Glyph name="check" size={13} color={ui().c.okMark} />
+            <Icon name="ok" size={13} color={ui().c.okMark} />
             <TT size={13} tone="fg2" style={{ flex: 1 }}>
               Thanks. The agent will {picked().length > 0 ? "avoid this" : "use this"} next time in this project.
             </TT>

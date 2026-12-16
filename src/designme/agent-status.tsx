@@ -21,7 +21,7 @@ import {
   staggerDelay,
   type IconName,
 } from "../primitives";
-import { ui } from "../theme";
+import { inkOn, ui } from "../theme";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -107,7 +107,7 @@ function StateGlyph(props: { state: StatusPillState }) {
   if (props.state === "reading") return <Radar size={13} />;
   if (props.state === "working") return <Spinner size={12} />;
   if (props.state === "waiting") return <View style={{ width: 7, height: 7, borderRadius: 999, backgroundColor: ui().c.warnMark }} />;
-  if (props.state === "done") return <Icon name="check" size={13} color={ui().c.okMark} />;
+  if (props.state === "done") return <Icon name="ok" size={13} color={ui().c.okMark} />;
   return <View style={{ width: 6, height: 6, borderRadius: 999, backgroundColor: ui().c.faint }} />;
 }
 
@@ -294,10 +294,11 @@ export function Thinking(props: ThinkingProps = {}) {
           transitionProperty: "background-color", transitionDuration: ui().motion.fast,
         }}
       >
-        <Icon name={open() ? "chevron-down" : "chevron-right"} size={13} tone="muted" />
+        {done() ? <Icon name="ok" size={13} color={ui().c.okMark} /> : <ThinkingDots size={13} />}
         {done() ? <T size={13} tone="fg2">{summary()}</T> : <Shimmer style={{ lineHeight: 18 }}>{title}</Shimmer>}
         <View style={{ flex: 1 }} />
         <T size={11.5} tone="muted">{open() ? hideLabel : showLabel}</T>
+        <Icon name="chev-d" size={12} tone="muted" style={{ transform: open() ? undefined : "rotate(-90deg)", transitionProperty: "transform", transitionDuration: ui().motion.fast, transitionTimingFunction: ui().motion.ease }} />
       </Row>
       <Fold open={open()}>
         <Col gap={0} style={{ paddingLeft: 3 }} accessibilityLiveRegion="polite">
@@ -309,7 +310,7 @@ export function Thinking(props: ThinkingProps = {}) {
                   <View style={{ width: 14, alignItems: "center", paddingTop: 4 }}>
                     {state === "done" ? <Icon name="check" size={11} color={ui().c.okMark} />
                       : state === "retry" ? <Icon name="clock" size={12} color={ui().c.warnMark} />
-                      : state === "running" ? <ThinkingDots size={12} />
+                      : state === "running" ? <Spinner size={11} />
                       : <View style={{ width: 5, height: 5, borderRadius: 999, backgroundColor: ui().c.faint }} />}
                   </View>
                   <Col gap={1} style={{ flex: 1 }}>
@@ -342,9 +343,9 @@ const PLAN_ROWS: ReasoningPlanStep[] = [
 ];
 const NOTES = ["Tax is applied before the discount.", "The 10% code only covers annual plans.", "Refunds keep the original tax."];
 const SOURCES: ReasoningSource[] = [
-  { title: "pricing.md", where: "internal", cite: 1 },
-  { title: "discounts.spec.ts", where: "repo", cite: 2 },
-  { title: "checkout.tsx", where: "repo", cite: 3 },
+  { title: "pricing.md", where: "internal", cite: 1, icon: "file-text" },
+  { title: "discounts.spec.ts", where: "repo", cite: 2, icon: "code" },
+  { title: "checkout.tsx", where: "repo", cite: 3, icon: "code" },
 ];
 const EDITS: ReasoningEdit[] = [
   { file: "checkout.tsx", detail: "+18 −6", before: "const total = subtotal + tax;", after: "const total = subtotal - discount + tax;" },
@@ -360,6 +361,8 @@ export interface ReasoningSource {
   title: string;
   where: string;
   cite: number;
+  /** The source's mark; omitted when there is none. */
+  icon?: IconName;
 }
 
 export interface ReasoningEdit {
@@ -438,10 +441,10 @@ export function ReasoningTrail(props: ReasoningTrailProps = {}) {
           transitionProperty: "background-color", transitionDuration: ui().motion.fast,
         }}
       >
-        {done() ? <Icon name="check" size={13} color={ui().c.okMark} /> : <ThinkingDots size={13} />}
+        {done() ? <Icon name="ok" size={13} color={ui().c.okMark} /> : <ThinkingDots size={13} />}
         {done() ? <T size={13} weight={500}>{doneTitle}</T> : <Shimmer style={{ lineHeight: 18 }}>{title}</Shimmer>}
         <View style={{ flex: 1 }} />
-        <Icon name={open() ? "chevron-down" : "chevron-right"} size={12} tone="muted" />
+        <Icon name="chev-d" size={12} tone="muted" style={{ transform: open() ? undefined : "rotate(-90deg)", transitionProperty: "transform", transitionDuration: ui().motion.fast, transitionTimingFunction: ui().motion.ease }} />
       </Row>
       <Fold open={open()}>
         <Col gap={10}>
@@ -477,7 +480,7 @@ export function ReasoningTrail(props: ReasoningTrailProps = {}) {
                   : <Row gap={6} wrap>
                     <Each of={sources}>
                       {(source) => (
-                        <Reveal><Row gap={5} style={{ height: 26, paddingHorizontal: 8, borderRadius: ui().r.pill, backgroundColor: ui().c.surface, boxShadow: `inset 0 0 0 1px ${ui().c.line}` }} ><T size={11.5} tone="accentFg">{source().title}</T>
+                        <Reveal><Row gap={5} style={{ height: 26, paddingHorizontal: 8, borderRadius: ui().r.pill, backgroundColor: ui().c.surface, boxShadow: `inset 0 0 0 1px ${ui().c.line}` }} >{source().icon ? <Icon name={source().icon!} size={11} tone="muted" /> : null}<T size={11.5} tone="accentFg">{source().title}</T>
                         <T size={10} tone="muted">{source().where}</T>
                         <Tag tone="b">[{source().cite}]</Tag></Row></Reveal>
                       )}
@@ -489,7 +492,7 @@ export function ReasoningTrail(props: ReasoningTrailProps = {}) {
                   : <Each of={edits}>
                     {(edit, i) => (
                       <Reveal delay={staggerDelay(i())}>
-                        <Col gap={3} ><Row gap={6}><Icon name="code" size={12} tone="fg2" /><T size={12.5} weight={500}>{edit().file}</T><T size={11} tone="muted">{edit().detail}</T></Row>
+                        <Col gap={3} ><Row gap={6}><Icon name="edit" size={12} tone="fg2" /><T size={12.5} weight={500}>{edit().file}</T><T size={11} tone="muted">{edit().detail}</T></Row>
                         <T size={11.5} color={ui().c.bad}>{edit().before}</T>
                         <T size={11.5} color={ui().c.ok}>{edit().after}</T></Col>
                       </Reveal>
@@ -499,7 +502,7 @@ export function ReasoningTrail(props: ReasoningTrailProps = {}) {
             </Col>
           </Panel>
           <Fold open={done()}>
-            <Row gap={8}><T size={11.5} tone="muted">{summary()}</T><View style={{ flex: 1 }} /><T size={11.5} tone="muted">{sources.length} sources · {edits.length} edits</T></Row>
+            <Row gap={8}><Icon name="check" size={11} tone="ok" /><T size={11.5} tone="muted">{summary()}</T><View style={{ flex: 1 }} /><T size={11.5} tone="muted">{sources.length} sources · {edits.length} edits</T></Row>
           </Fold>
         </Col>
       </Fold>
@@ -527,7 +530,7 @@ const LOADERS: StepLoaderKind[] = ["radar", "dots", "ring", "bars"];
 function StepGlyph(props: { kind: StepLoaderKind; state: "done" | "running" | "next"; size?: number }) {
   if (props.state === "done") return <Icon name="check" size={12} color={ui().c.okMark} />;
   if (props.state === "next") return <View style={{ width: 5, height: 5, borderRadius: 999, backgroundColor: ui().c.faint }} />;
-  if (props.kind === "dots") return <Row gap={3}>{[0, 1, 2].map((d) => <View style={{ width: 4, height: 4, borderRadius: 999, backgroundColor: ui().c.accentMark, animationName: reduceMotion() ? undefined : "pulse", animationDuration: 900, animationDelay: d * 150, animationIterationCount: "infinite" }} />)}</Row>;
+  if (props.kind === "dots") return <Row gap={3}>{[0, 1, 2, 3].map((d) => <View style={{ width: 4, height: 4, borderRadius: 999, backgroundColor: ui().c.accentMark, animationName: reduceMotion() ? undefined : "pulse", animationDuration: 900, animationDelay: d * 150, animationIterationCount: "infinite" }} />)}</Row>;
   if (props.kind === "ring") return <Spinner size={12} color={ui().c.accentMark} />;
   if (props.kind === "bars") return <Row gap={2} align="flex-end">{[5, 10, 7].map((h, d) => <View style={{ width: 3, height: h, borderRadius: 1, backgroundColor: ui().c.accentMark, animationName: reduceMotion() ? undefined : "pulse", animationDuration: 800, animationDelay: d * 120, animationIterationCount: "infinite" }} />)}</Row>;
   return <Radar size={13} color={ui().c.accentMark} />;
@@ -607,11 +610,11 @@ export function StepLoader(props: StepLoaderProps = {}) {
           transitionProperty: "background-color, box-shadow", transitionDuration: ui().motion.fast,
         }}
       >
-        <StepGlyph kind={activeLoader()} state={done() ? "done" : "running"} />
+        {done() ? <Icon name="ok" size={13} color={ui().c.okMark} /> : <StepGlyph kind={activeLoader()} state="running" />}
         {done() ? <T size={13.5}>{props.doneLabel ?? "Ready for review"}</T> : <Shimmer style={{ lineHeight: 18 }}>{steps[at()]?.label ?? "No steps"}</Shimmer>}
         <T size={11.5} tone="muted" style={{ fontVariant: ["tabular-nums"] }}>{done() ? `${total}/${total}` : `${at() + 1}/${total}`}</T>
         <View style={{ flex: 1 }} />
-        <Icon name={open() ? "chevron-down" : "chevron-right"} size={12} tone="muted" />
+        <Icon name="chev-d" size={12} tone="muted" style={{ transform: open() ? "rotate(180deg)" : undefined, transitionProperty: "transform", transitionDuration: ui().motion.fast, transitionTimingFunction: ui().motion.ease }} />
       </Row>
       <Row gap={3} style={{ width: "100%", maxWidth: 250 }} role="progressbar" accessibilityState={{ checked: false }}>
         <Each of={steps}>
@@ -868,7 +871,7 @@ export function ContextMeter(props: ContextMeterProps = {}) {
         </View>
         <T size={13} weight={500}>{Math.round(share() * 100)}% of context used</T>
         <View style={{ flex: 1 }} />
-        <Icon name={open() ? "chevron-up" : "chevron-down"} size={12} tone="muted" />
+        <Icon name="chev-d" size={12} tone="muted" style={{ transform: open() ? undefined : "rotate(180deg)", transitionProperty: "transform", transitionDuration: ui().motion.fast, transitionTimingFunction: ui().motion.ease }} />
       </Row>
       <Fold
         open={open()}
@@ -906,10 +909,14 @@ export function ContextMeter(props: ContextMeterProps = {}) {
           <Row gap={8} align="center">
             {busy()
               ? <Shimmer style={{ lineHeight: 18 }}>{props.busyMessage ?? "Summarising older turns"}</Shimmer>
-              : <T size={11.5} tone={compacted() ? "ok" : "muted"}>{compacted() ? props.message ?? `Freed ${compactAmount}${unit} tokens · 9 decisions kept` : props.hint ?? `${limit - used()}${unit} free`}</T>}
+              : compacted()
+                ? <Row gap={6}><Icon name="ok" size={12} tone="ok" /><T size={11.5} tone="ok">{props.message ?? `Freed ${compactAmount}${unit} tokens · 9 decisions kept`}</T></Row>
+                : warn()
+                  ? <Row gap={6}><Icon name="warn" size={12} tone="warn" /><T size={11.5} tone="muted">{props.hint ?? `${limit - used()}${unit} free`}</T></Row>
+                  : <T size={11.5} tone="muted">{props.hint ?? `${limit - used()}${unit} free`}</T>}
             <View style={{ flex: 1 }} />
             {busy() ? <Row gap={6}><Spinner size={12} /><T size={11.5} tone="muted">Compacting…</T></Row>
-              : <Pill size="sm" variant={warn() && !compacted() ? "warn" : "line"} icon="layers" onPress={compacted() ? undo : compact}>{compacted() ? props.undoLabel ?? "Undo" : props.compactLabel ?? "Compact"}</Pill>}
+              : <Pill size="sm" variant={warn() && !compacted() ? "warn" : "line"} onPress={compacted() ? undo : compact}>{compacted() ? props.undoLabel ?? "Undo" : props.compactLabel ?? "Compact"}</Pill>}
           </Row>
         </Col>
       </Fold>
@@ -1043,7 +1050,7 @@ export function RunCost(props: RunCostProps = {}) {
           <Switch checked={capOn()} onChange={(v) => { capOn.set(v); props.onCapChange?.(v); }} label={`Pause at ${capAt} percent`} />
           <T size={11.5} tone="muted">Pause at {capAt}%</T>
           <View style={{ flex: 1 }} />
-          <Pill size="sm" variant={status() === "running" || status() === "stopped" ? "line" : "primary"} icon={status() === "running" ? "pause" : "play"} onPress={act}>{actionLabel()}</Pill>
+          <Pill size="sm" variant={status() === "running" || status() === "stopped" ? "line" : "primary"} onPress={act}>{actionLabel()}</Pill>
         </Row>
         <T size={11.5} tone="muted">{paused() ? "The cap pauses the run. Raise it to finish." : props.hint ?? "Live spend, updated as the run goes."}</T>
       </Col>
@@ -1116,7 +1123,7 @@ export function Toast(props: ToastProps = {}) {
   return (
     <If
       when={!dead()}
-      else={<Pill variant="line" size="sm" icon="bell" onPress={show}>{props.showLabel ?? "Show toast"}</Pill>}
+      else={<Pill variant="line" size="sm" icon="spark" onPress={show}>{props.showLabel ?? "Show toast"}</Pill>}
     >
       <Reveal style={{ width: "100%", alignItems: "center" }}>
         <Panel pad={14} elevation="toast" style={{ width: "100%", maxWidth: 390 }} focusable accessibilityLiveRegion="polite" onKeyDown={(e) => { if (e.key === "Escape" && !e.repeat) close(); }}>
@@ -1128,7 +1135,7 @@ export function Toast(props: ToastProps = {}) {
               alignItems: "center", justifyContent: "center",
               transitionProperty: "background-color", transitionDuration: ui().motion.fast,
             }}>
-              <Icon name={working() ? "sparkles" : "check-circle"} size={15} tone={working() ? "accentFg" : "ok"} />
+              <Icon name={working() ? "spark" : "ok"} size={15} tone={working() ? "accentFg" : "ok"} />
             </View>
             <Col gap={1} style={{ flex: 1 }}>
               <T size={13} weight={500}>{working() ? props.title ?? "Making slides" : props.doneTitle ?? "Slides ready"}</T>
@@ -1151,7 +1158,7 @@ export function Toast(props: ToastProps = {}) {
                 transitionProperty: "background-color", transitionDuration: ui().motion.fast,
               }}
             >
-              <Icon name={stepsOpen() ? "chevron-down" : "chevron-right"} size={11} tone="muted" />
+              <Icon name="chev-d" size={11} tone="muted" style={{ transform: stepsOpen() ? "rotate(180deg)" : undefined, transitionProperty: "transform", transitionDuration: ui().motion.fast, transitionTimingFunction: ui().motion.ease }} />
               <T size={11.5} tone="muted">{stepsOpen() ? "Hide steps" : `${total} steps`}</T>
             </Row>
             <View style={{ flex: 1 }} />
@@ -1160,7 +1167,7 @@ export function Toast(props: ToastProps = {}) {
           <Fold open={stepsOpen()}>
             <Col gap={5}>
               <Each of={steps}>
-                {(label, i) => <Row gap={7} ><Icon name={i() < step() ? "check" : i() === step() ? "clock" : "circle"} size={11} tone={i() < step() ? "ok" : "muted"} /><T size={11.5} tone={i() <= step() ? "fg2" : "muted"}>{label()}</T></Row>}
+                {(label, i) => <Row gap={7} >{i() < step() ? <Icon name="check" size={11} tone="ok" /> : i() === step() ? <Spinner size={10} /> : <Icon name="circle" size={11} tone="muted" />}<T size={11.5} tone={i() <= step() ? "fg2" : "muted"}>{label()}</T></Row>}
               </Each>
             </Col>
           </Fold>
@@ -1187,9 +1194,9 @@ export interface ToastStackItem {
 }
 
 const TOAST_ITEMS: ToastStackItem[] = [
-  { title: "Draft ready", meta: "The answer is in the editor", tone: "ok", icon: "check-circle" },
+  { title: "Draft ready", meta: "The answer is in the editor", tone: "ok", icon: "ok" },
   { title: "Upload failed", meta: "brand-guide.pdf · retry", tone: "bad", icon: "alert" },
-  { title: "Making slides", meta: "4 of 6 slides", tone: "warn", icon: "sparkles" },
+  { title: "Making slides", meta: "4 of 6 slides", tone: "warn", icon: "warn" },
 ];
 
 export interface ToastStackProps {
@@ -1296,16 +1303,22 @@ export interface ParallelAgentLane {
   name: string;
   initials: string;
   color?: "b" | "l" | "r" | "k" | "m" | "t" | "y" | "p";
+  /** The agent's mark; falls back to its initials when omitted. */
+  icon?: IconName;
   task: string;
   handoff?: string;
   log?: string[];
 }
 
 const LANES: ParallelAgentLane[] = [
-  { key: "scout", name: "Scout", initials: "SC", color: "b", task: "Reading the pricing page", handoff: "to Writer", log: ["Opened 4 frames", "Found the plan table"] },
-  { key: "writer", name: "Writer", initials: "WR", color: "l", task: "Drafting the comparison", handoff: "to Checker", log: ["Outlined 3 sections", "Drafted 600 words"] },
-  { key: "checker", name: "Checker", initials: "CH", color: "m", task: "Verifying 3 claims", handoff: "", log: ["Checked 2 of 3 claims"] },
+  { key: "scout", name: "Scout", initials: "SC", color: "b", icon: "search", task: "Reading the pricing page", handoff: "to Writer", log: ["Opened 4 frames", "Found the plan table"] },
+  { key: "writer", name: "Writer", initials: "WR", color: "l", icon: "palette", task: "Drafting the comparison", handoff: "to Checker", log: ["Outlined 3 sections", "Drafted 600 words"] },
+  { key: "checker", name: "Checker", initials: "CH", color: "m", icon: "eye", task: "Verifying 3 claims", handoff: "", log: ["Checked 2 of 3 claims"] },
 ];
+const LANE_FILL: Record<string, string> = {
+  b: "#126fe6", l: "#7314fa", r: "#e11d48", k: "#171717", m: "#27cf86", t: "#28c9d8", y: "#e9ac1a", p: "#fda154",
+};
+const laneFill = (color?: string) => (color && LANE_FILL[color]) || ui().c.pb;
 const LANE_STEPS = 3;
 const INITIAL_PROGRESS = [70, 45, 25];
 
@@ -1365,6 +1378,7 @@ export function ParallelAgents(props: ParallelAgentsProps = {}) {
   return (
     <Col gap={10} style={{ width: "100%", maxWidth: 440 }}>
       <Row>
+        <Icon name={finished() ? "ok" : "users"} size={14} tone={finished() ? "ok" : "fg2"} />
         <T size={11} weight={500} tone="muted" caps>
           {props.title ?? (finished() ? `All ${agents.length} agents finished` : paused() ? "All agents paused" : `${agents.length} agents · parallel`)}
         </T>
@@ -1393,7 +1407,9 @@ export function ParallelAgents(props: ParallelAgentsProps = {}) {
                       transitionProperty: "background-color", transitionDuration: ui().motion.fast,
                     }}
                   >
-                    <Avatar initials={lane().initials} color={lane().color} size={26} />
+                    {lane().icon
+                      ? <View style={{ width: 26, height: 26, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: laneFill(lane().color), flexShrink: 0 }}><Icon name={lane().icon!} size={13} color={inkOn(laneFill(lane().color))} /></View>
+                      : <Avatar initials={lane().initials} color={lane().color} size={26} />}
                     <Col gap={4} style={{ flex: 1 }}>
                       <Row gap={6}>
                         <T size={12.5} weight={500}>{lane().name}</T>
@@ -1410,7 +1426,7 @@ export function ParallelAgents(props: ParallelAgentsProps = {}) {
                       </Row>
                     </Col>
                   </Row>
-                  {status === "done" ? <Tag tone="ok">Done</Tag>
+                  {status === "done" ? <Tag tone="ok"><Icon name="check" size={10} tone="ok" />Done</Tag>
                     : status === "paused" ? <Tag tone="warn">Paused</Tag>
                     : <Tag tone="b"><Spinner size={10} />Working</Tag>}
                 </Row>
@@ -1427,13 +1443,13 @@ export function ParallelAgents(props: ParallelAgentsProps = {}) {
           }}
         </Each>
       </Col>
-      <T size={11.5} tone="muted" accessibilityLiveRegion="polite">
-        {finished()
-          ? props.finishedFooter ?? `Done in ${clock(elapsed())} · ${handoffs} hand-offs`
-          : paused()
-            ? props.pausedFooter ?? `Paused at ${clock(elapsed())}`
-            : props.footer ?? (agents[0] && agents[1] ? `${agents[0].name} handed the brief to ${agents[1].name}` : "Agents work in parallel")}
-      </T>
+      {finished()
+        ? <Row gap={4} accessibilityLiveRegion="polite"><Icon name="check" size={11} tone="ok" /><T size={11.5} tone="muted">{props.finishedFooter ?? `Done in ${clock(elapsed())} · ${handoffs} hand-offs`}</T></Row>
+        : <T size={11.5} tone="muted" accessibilityLiveRegion="polite">
+            {paused()
+              ? props.pausedFooter ?? `Paused at ${clock(elapsed())}`
+              : props.footer ?? (agents[0] && agents[1] ? `${agents[0].name} handed the brief to ${agents[1].name}` : "Agents work in parallel")}
+          </T>}
     </Col>
   );
 }
@@ -1450,15 +1466,17 @@ export interface DelegationNode {
   status: DelegationStatus;
   cost: number;
   tokens: number;
+  /** The agent's mark, shown beside its name. */
+  icon?: IconName;
 }
 
 const TREE_NODES: DelegationNode[] = [
-  { id: "root", parent: null, name: "Orchestrator", task: "Plan the launch brief", status: "running", cost: 0.84, tokens: 4200 },
-  { id: "research", parent: "root", name: "Research", task: "Market scan · 6 sources", status: "done", cost: 0.22, tokens: 1800 },
-  { id: "web", parent: "research", name: "Web search", task: "12 queries", status: "done", cost: 0.08, tokens: 900 },
-  { id: "writing", parent: "root", name: "Writing", task: "First draft · 900 words", status: "running", cost: 0.41, tokens: 2100 },
-  { id: "editor", parent: "writing", name: "Editor", task: "Tighten the intro", status: "waiting", cost: 0.09, tokens: 600 },
-  { id: "review", parent: "root", name: "Review", task: "Check the numbers", status: "queued", cost: 0.04, tokens: 0 },
+  { id: "root", parent: null, name: "Orchestrator", task: "Plan the launch brief", status: "running", cost: 0.84, tokens: 4200, icon: "spark" },
+  { id: "research", parent: "root", name: "Research", task: "Market scan · 6 sources", status: "done", cost: 0.22, tokens: 1800, icon: "globe" },
+  { id: "web", parent: "research", name: "Web search", task: "12 queries", status: "done", cost: 0.08, tokens: 900, icon: "search" },
+  { id: "writing", parent: "root", name: "Writing", task: "First draft · 900 words", status: "running", cost: 0.41, tokens: 2100, icon: "edit" },
+  { id: "editor", parent: "writing", name: "Editor", task: "Tighten the intro", status: "waiting", cost: 0.09, tokens: 600, icon: "file-text" },
+  { id: "review", parent: "root", name: "Review", task: "Check the numbers", status: "queued", cost: 0.04, tokens: 0, icon: "eye" },
 ];
 const childrenOf = (nodes: DelegationNode[], id: string | null) => nodes.filter((n) => n.parent === id);
 const branchCost = (nodes: DelegationNode[], id: string): number => {
@@ -1559,13 +1577,14 @@ export function DelegationTree(props: DelegationTreeProps = {}) {
         }}
       >
         <View style={{ width: 18, alignItems: "center" }}>
-          {kids.length ? <IconButton icon={shut ? "chevron-right" : "chevron-down"} size={20} label={shut ? `Open ${node.name}` : `Fold ${node.name}`} onPress={() => toggle(node.id)} />
+          {kids.length ? <IconButton icon={shut ? "chev-r" : "chev-d"} size={20} label={shut ? `Open ${node.name}` : `Fold ${node.name}`} onPress={() => toggle(node.id)} />
             : node.status === "done" ? <Icon name="check" size={12} tone="ok" />
             : node.status === "running" ? <Spinner size={11} />
             : node.status === "waiting" ? <View style={{ width: 8, height: 8, borderRadius: 999, borderWidth: 1.5, borderColor: ui().c.warnMark }} />
-            : node.status === "failed" ? <Icon name="alert" size={12} tone="bad" />
+            : node.status === "failed" ? <Icon name="x" size={12} tone="bad" />
             : <View style={{ width: 6, height: 6, borderRadius: 999, borderWidth: 1, borderColor: ui().c.faint }} />}
         </View>
+        {node.icon ? <View style={{ width: 22, height: 22, borderRadius: ui().r.inner, backgroundColor: ui().c.chip, alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Icon name={node.icon} size={12} tone="fg2" /></View> : null}
         <Col gap={1} style={{ flex: 1 }}>
           <T size={12.5} weight={level === 0 ? 500 : 400}>{node.name}</T>
           <T size={11} tone="muted">{node.task}</T>
@@ -1676,6 +1695,7 @@ export function ApprovalQueue(props: ApprovalQueueProps = {}) {
   return (
     <Col gap={10} style={{ width: "100%", maxWidth: 430 }}>
       <Row>
+        <View style={{ width: 24, height: 24, borderRadius: ui().r.inner, backgroundColor: ui().c.chip, alignItems: "center", justifyContent: "center" }}><Icon name="mail" size={13} tone="fg2" /></View>
         <T size={11} weight={500} tone="muted" caps>{props.title ?? "Approval queue"}</T>
         <View style={{ flex: 1 }} />
         <Tag tone="warn">{needs().length} needs you</Tag>
@@ -1696,11 +1716,11 @@ export function ApprovalQueue(props: ApprovalQueueProps = {}) {
                       <T size={11} tone={row().failed ? "warn" : "muted"}>{row().detail}</T>
                     </Col>
                     {row().group === "needs" ? (
-                      <Pill size="sm" variant={row().failed ? "line" : "primary"} icon={row().failed ? "refresh" : "check"} disabled={inFlight().includes(row().id)} onPress={() => move(row().id)}>{row().failed ? "Retry" : "Approve"}</Pill>
+                      <Pill size="sm" variant={row().failed ? "line" : "primary"} icon={row().failed ? "refresh" : undefined} disabled={inFlight().includes(row().id)} onPress={() => move(row().id)}>{row().failed ? "Retry" : "Approve"}</Pill>
                     ) : row().group === "running" ? (
                       <Row gap={6}><Spinner size={11} /><T size={11.5} tone="muted">0:04</T></Row>
                     ) : (
-                      <Row gap={5}><Icon name="check" size={12} tone="ok" /><T size={11.5} tone="muted">{row().ended}</T></Row>
+                      <Row gap={5}><Icon name="ok" size={12} tone="ok" /><T size={11.5} tone="muted">{row().ended}</T></Row>
                     )}
                   </Row></Panel>
                 </Reveal>
@@ -1739,6 +1759,7 @@ const TRACE_SPANS: TraceSpan[] = [
 const KIND_TONE: Record<TraceSpanKind, "b" | "l" | "m"> = { model: "l", tool: "m", app: "b" };
 const TRACE_COLOR: Record<TraceSpanKind, "c2" | "c6" | "c4"> = { model: "c2", tool: "c6", app: "c4" };
 const KIND_LABEL: Record<TraceSpanKind, string> = { model: "LLM", tool: "Tool", app: "App" };
+const KIND_ICON: Record<TraceSpanKind, IconName> = { model: "spark", tool: "term", app: "cpu" };
 
 export interface TraceViewProps {
   spans?: TraceSpan[];
@@ -1768,6 +1789,7 @@ export function TraceView(props: TraceViewProps = {}) {
   return (
     <Col gap={10} style={{ width: "100%", maxWidth: 440 }}>
       <Row>
+        <View style={{ width: 24, height: 24, borderRadius: ui().r.inner, backgroundColor: ui().c.chip, alignItems: "center", justifyContent: "center" }}><Icon name="cpu" size={13} tone="fg2" /></View>
         <T size={11} weight={500} tone="muted" caps>{props.title ?? "Trace · 1.24s"}</T>
         <View style={{ flex: 1 }} />
         <T size={11.5} tone="muted">{props.meta ?? "18.2k tokens · 1 slow"}</T>
@@ -1807,7 +1829,7 @@ export function TraceView(props: TraceViewProps = {}) {
                 cursor: "pointer", borderRadius: ui().r.xs,
                 opacity: selected() !== null && selected() !== i() ? 0.72 : 1,
                 transitionProperty: "background-color, opacity", transitionDuration: ui().motion.fast,
-              }} ><T size={11.5} tone={selected() === i() ? "fg" : "muted"} style={{ width: 96 }} numberOfLines={1}>{span().name}</T>
+              }} ><Row gap={5} style={{ width: 96 }}><Icon name={KIND_ICON[span().kind]} size={12} tone={selected() === i() ? "fg2" : "muted"} /><T size={11.5} tone={selected() === i() ? "fg" : "muted"} style={{ flex: 1 }} numberOfLines={1}>{span().name}</T></Row>
               <View style={{ flex: 1, height: 16, backgroundColor: ui().c.wash, borderRadius: 3, justifyContent: "center" }}>
                 <View style={{
                   marginLeft: `${span().start}%`, width: `${clamp(span().ms / 25, 8, 100)}%`,
@@ -1830,6 +1852,7 @@ export function TraceView(props: TraceViewProps = {}) {
           {active() ? (
             <Col gap={6}>
               <Row gap={8}>
+                <Icon name={KIND_ICON[active()!.kind]} size={13} tone="fg2" />
                 <Tag tone={KIND_TONE[active()!.kind]}>{active()!.kind}</Tag>
                 <T size={12} weight={500} style={{ flex: 1 }}>{active()!.name}</T>
                 {active()!.slow ? <Tag tone="warn">slow</Tag> : null}
@@ -1933,7 +1956,7 @@ export function WebSearch(props: WebSearchProps = {}) {
           transitionProperty: "background-color", transitionDuration: ui().motion.fast,
         }}
       >
-        <Icon name={open() ? "chevron-down" : "chevron-right"} size={12} tone="muted" />
+        <Icon name="chev-d" size={12} tone="muted" style={{ transform: open() ? undefined : "rotate(-90deg)", transitionProperty: "transform", transitionDuration: ui().motion.fast, transitionTimingFunction: ui().motion.ease }} />
         <Icon name="globe" size={14} tone="muted" />
         <T size={12.5} tone="fg2" style={{ flex: 1 }}>{searches.length} searches, {read} pages read</T>
         <Each of={domains.slice(0, 4)}>{(domain) => <View style={{ width: 17, height: 17, borderRadius: 999, backgroundColor: ui().c.chip, alignItems: "center", justifyContent: "center" }} ><T size={9} weight={500}>{domain().charAt(0).toUpperCase()}</T></View>}</Each>
@@ -1949,7 +1972,7 @@ export function WebSearch(props: WebSearchProps = {}) {
                   <T size={12.5} weight={500} style={{ flex: 1 }}>{search().query}</T>
                   <T size={11} tone={search().results ? "muted" : "warn"}>{search().results ? `${search().results} results` : "No results"}</T>
                   <T size={10.5} tone="muted">{search().time}</T>
-                  <IconButton icon={qOpen().includes(i()) ? "chevron-down" : "chevron-right"} size={20} label={`Toggle results for ${search().query}`} onPress={() => toggleSearch(i())} />
+                  <IconButton icon={qOpen().includes(i()) ? "chev-d" : "chev-r"} size={20} label={`Toggle results for ${search().query}`} onPress={() => toggleSearch(i())} />
                 </Row>
                 {search().rewritten ? <Row gap={5}><Icon name="refresh" size={11} tone="muted" /><T size={11} tone="muted">Asked again in other words</T></Row> : null}
                 <Fold open={qOpen().includes(i())}>
@@ -1973,7 +1996,7 @@ export function WebSearch(props: WebSearchProps = {}) {
                             transitionProperty: "background-color", transitionDuration: ui().motion.fast,
                           }}
                         >
-                          <Icon name="globe" size={11} tone={page().status === "paywall" ? "faint" : "muted"} />
+                          <View style={{ width: 18, height: 18, borderRadius: 5, backgroundColor: ui().c.chip, alignItems: "center", justifyContent: "center", flexShrink: 0 }}><T size={9.5} weight={500} tone={page().status === "paywall" ? "faint" : "fg2"}>{page().domain.charAt(0).toUpperCase()}</T></View>
                           <T size={11.5} tone={page().status === "paywall" ? "muted" : "accentFg"} style={{ flex: 1 }}>{page().title}</T>
                           <T size={10.5} tone={page().status === "paywall" ? "warn" : "muted"}>{props.statusLabels?.[page().status] ?? PAGE_LABEL[page().status]}</T>
                           {page().cite ? <Tag tone="b" style={{ opacity: citeTone(page().cite!) ? 1 : 0.7, transitionProperty: "opacity", transitionDuration: ui().motion.fast }}>[{page().cite}]</Tag> : null}
@@ -2021,17 +2044,20 @@ export interface AgentRunStep {
   start: number;
   duration: number;
   cost: number;
+  /** The step's own mark; falls back to its kind's mark when omitted. */
+  icon?: IconName;
 }
 
 const TIMELINE_STEPS: AgentRunStep[] = [
-  { label: "Plan the change", kind: "model", start: 0, duration: 8, cost: 0.03 },
-  { label: "Read 6 files", kind: "tool", start: 6, duration: 12, cost: 0.02 },
-  { label: "Search docs", kind: "app", start: 10, duration: 14, cost: 0.05 },
-  { label: "Write the fix", kind: "model", start: 22, duration: 18, cost: 0.21 },
-  { label: "Check the result", kind: "tool", start: 36, duration: 10, cost: 0.03 },
+  { label: "Plan the change", kind: "model", start: 0, duration: 8, cost: 0.03, icon: "brain" },
+  { label: "Read 6 files", kind: "tool", start: 6, duration: 12, cost: 0.02, icon: "file-text" },
+  { label: "Search docs", kind: "app", start: 10, duration: 14, cost: 0.05, icon: "search" },
+  { label: "Write the fix", kind: "model", start: 22, duration: 18, cost: 0.21, icon: "edit" },
+  { label: "Check the result", kind: "tool", start: 36, duration: 10, cost: 0.03, icon: "term" },
 ];
 const KIND_COLOR: Record<TimelineKind, "c2" | "c6" | "c4"> = { model: "c2", tool: "c6", app: "c4" };
 const KIND_NAME: Record<TimelineKind, string> = { model: "Model", tool: "Tools", app: "Apps" };
+const TIMELINE_ICON: Record<TimelineKind, IconName> = { model: "brain", tool: "term", app: "cpu" };
 
 export interface AgentRunTimelineProps {
   steps?: AgentRunStep[];
@@ -2082,9 +2108,10 @@ export function AgentRunTimeline(props: AgentRunTimelineProps = {}) {
   return (
     <Col gap={10} style={{ width: "100%", maxWidth: 440 }}>
       <Row>
+        <View style={{ width: 24, height: 24, borderRadius: ui().r.inner, backgroundColor: ui().c.chip, alignItems: "center", justifyContent: "center" }}><Icon name="bolt" size={13} tone="fg2" /></View>
         <T size={11} weight={500} tone="muted" caps>{props.title ?? "Agent run"} · {end}s</T>
         <View style={{ flex: 1 }} />
-        {done() ? <Tag tone="ok">Done</Tag> : playing() ? <Tag tone="b"><Spinner size={10} />Running</Tag> : <Tag tone="warn">Paused</Tag>}
+        {done() ? <Tag tone="ok"><Icon name="check" size={10} tone="ok" />Done</Tag> : playing() ? <Tag tone="b"><Spinner size={10} />Running</Tag> : <Tag tone="warn">Paused</Tag>}
         <Pill size="sm" variant="line" icon={playing() ? "pause" : "play"} onPress={() => { if (!done()) setPlaying(!playing()); }} disabled={done()}>{playing() ? "Pause" : "Resume"}</Pill>
       </Row>
       <Row gap={12} wrap>
@@ -2106,7 +2133,7 @@ export function AgentRunTimeline(props: AgentRunTimelineProps = {}) {
                 return (
                   <Row gap={8}
                   onMouseEnter={() => setHover(i())}
-                  onMouseLeave={() => setHover(null)} ><T size={11.5} tone={hover() === i() ? "fg" : "muted"} style={{ width: 60 }}>{step().label}</T>
+                  onMouseLeave={() => setHover(null)} ><Row gap={5} style={{ width: 96 }}><View style={{ width: 20, height: 20, borderRadius: ui().r.inner, backgroundColor: ui().c.chip, alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Icon name={step().icon ?? TIMELINE_ICON[step().kind]} size={11} tone="fg2" /></View><T size={11.5} tone={hover() === i() ? "fg" : "muted"} style={{ flex: 1 }} numberOfLines={1}>{step().label}</T></Row>
                   <View style={{ flex: 1, height: 12, backgroundColor: ui().c.wash, borderRadius: 2 }}>
                     <View style={{
                       marginLeft: `${left}%`, width: `${width}%`, height: 12, borderRadius: 2,
@@ -2123,9 +2150,9 @@ export function AgentRunTimeline(props: AgentRunTimelineProps = {}) {
         </Col>
       </Panel>
       <Row gap={16} wrap>
-        <T size={11.5} tone="muted" style={{ fontVariant: ["tabular-nums"] }}>{Math.min(t(), end).toFixed(1)}s total</T>
-        <T size={11.5} tone="muted" style={{ fontVariant: ["tabular-nums"] }}>{money(cost())} cost</T>
-        <T size={11.5} tone="muted">{steps.length} steps</T>
+        <Row gap={4}><Icon name="clock" size={11} tone="muted" /><T size={11.5} tone="muted" style={{ fontVariant: ["tabular-nums"] }}>{Math.min(t(), end).toFixed(1)}s total</T></Row>
+        <Row gap={4}><Icon name="dollar" size={11} tone="muted" /><T size={11.5} tone="muted" style={{ fontVariant: ["tabular-nums"] }}>{money(cost())} cost</T></Row>
+        <Row gap={4}><Icon name="layers" size={11} tone="muted" /><T size={11.5} tone="muted">{steps.length} steps</T></Row>
       </Row>
       <T size={11.5} tone="muted">
         {hover() !== null && steps[clamp(hover()!, 0, Math.max(0, steps.length - 1))]

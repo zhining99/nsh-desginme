@@ -291,7 +291,7 @@ export function PlanReview(props: PlanReviewProps) {
     <Panel pad={16} elevation="card" style={{ width: "100%", maxWidth: 430 }}>
       <Row gap={10} style={{ alignItems: "flex-start" }}>
         <View style={{ marginTop: 2 }}>
-          <MarkTile icon="sparkles" tone="accentFg" />
+          <MarkTile icon="spark" tone="accentFg" />
         </View>
         <Col gap={0} style={{ flex: 1, minWidth: 0 }}>
           <T size={13.5} weight={500}>{title}</T>
@@ -405,7 +405,7 @@ export function PlanReview(props: PlanReviewProps) {
                   </Col>
                   <Row gap={2} style={{ flexShrink: 0 }}>
                     <IconButton
-                      icon="message"
+                      icon="comment"
                       size={26}
                       label={s.open ? "Hide comments" : "Show comments"}
                       onPress={() => {
@@ -648,7 +648,7 @@ export function PermissionGate(props: PermissionGateProps) {
   return (
     <Panel pad={16} elevation="card" style={{ width: "100%", maxWidth: 410, position: "relative" }}>
       <Row gap={12}>
-        <MarkTile icon="shield" tone="fg2" />
+        <MarkTile icon="figma" tone="fg2" />
         <Col gap={0} style={{ flex: 1, minWidth: 0 }}>
           <T size={14} weight={500}>{props.title ?? "Allow the agent to edit Figma?"}</T>
           <T size={12.5} tone="muted">{props.description ?? "It needs this to update the pricing frames."}</T>
@@ -715,7 +715,7 @@ export function PermissionGate(props: PermissionGateProps) {
                 hoverStyle={{ backgroundColor: ui().c.row }}
               >
                 <T size={12.5} tone="fg2">For {duration().toLowerCase()}</T>
-                <Icon name="chevron-down" size={11} tone="muted" />
+                <Icon name="chev-d" size={11} tone="muted" />
               </Row>
               <View style={{ flex: 1 }} />
               <Pill size="sm" variant="ghost" onPress={deny}>Not now</Pill>
@@ -1057,7 +1057,7 @@ export function DecisionPrompt(props: DecisionPromptProps) {
           <>
             <T size={11} tone="muted" style={{ flex: 1 }}>Number keys pick · Enter continues</T>
             <Pill size="sm" variant="ghost" accessibilityLabel="Skip question" onPress={() => next(true)}>Skip</Pill>
-            <Pill size="sm" variant="primary" accessibilityLabel="Continue" trailing="arrow-right" onPress={() => next()}>Continue</Pill>
+            <Pill size="sm" variant="primary" accessibilityLabel="Continue" trailing="right" onPress={() => next()}>Continue</Pill>
           </>
         )}
         {done() ? <Pill size="sm" variant="ghost" onPress={reset}>Edit answers</Pill> : null}
@@ -1099,7 +1099,7 @@ export function ActionCards(props: ActionCardsProps) {
     const defaults: QuickAction[] = [
       { id: "open", title: "Open file", detail: "src/checkout.tsx", action: "Open file", done: "Opened", icon: "file", tone: "pb", bg: c.pbBg },
       { id: "test", title: "Run tests", detail: "42 tests · 6.1s", action: "Run tests", done: "42 passed", icon: "play", tone: "pm", bg: c.pmBg },
-      { id: "pr", title: "Create PR", detail: "12 files · +184 −62", action: "Create PR", done: "PR #128", icon: "branch", tone: "pl", bg: c.plBg },
+      { id: "pr", title: "Create PR", detail: "12 files · +184 −62", action: "Create PR", done: "PR #128", icon: "pr", tone: "pl", bg: c.plBg },
     ];
     return (props.actions ?? defaults).map((card) => ({
       ...card,
@@ -1416,7 +1416,7 @@ export function InlineTextDiff(props: InlineTextDiffProps) {
         }}
         hoverStyle={{ backgroundColor: ui().c.row }}
       >
-        <Icon name={collapsed() ? "chevron-right" : "chevron-down"} size={11} tone="muted" />
+        <Icon name={collapsed() ? "chev-r" : "chev-d"} size={11} tone="muted" />
         <T size={11.5} tone="fg2">{collapsed() ? "Show hunk" : "Collapse hunk"}</T>
         <View style={{ flex: 1 }} />
         <T size={11} tone="muted" mono>{`+${changes.length} −${changes.length}`}</T>
@@ -1471,7 +1471,7 @@ export function InlineTextDiff(props: InlineTextDiffProps) {
 
       <View style={{ paddingHorizontal: 14, paddingVertical: 9, borderTopWidth: 1, borderColor: ui().c.line }}>
         <Row gap={6}>
-          {left() === 0 ? <Icon name="check-circle" size={12} tone="ok" /> : <LiveDot color={ui().c.warnMark} />}
+          {left() === 0 ? <Icon name="ok" size={12} tone="ok" /> : <LiveDot color={ui().c.warnMark} />}
           {left() === 0 ? (
               <T size={11.5} tone="ok">All changes decided. Saved to {props.savedTo ?? "Pricing v4"}.</T>
           ) : (
@@ -1655,10 +1655,10 @@ export function TerminalStream(props: TerminalStreamProps) {
           borderColor: TERM.line,
         }}
       >
-        <Icon name="terminal" size={14} color={TERM.dim} />
+        <Icon name="term" size={14} color={TERM.dim} />
         <T size={11.5} mono color={TERM.dim} numberOfLines={1} style={{ flexShrink: 1 }}>{props.cwd ?? "~/acme/web"}</T>
         <Row gap={5} style={{ flexShrink: 0 }}>
-          {running() ? <Spinner size={9} color={TERM.green} /> : stopped() ? <View style={{ width: 7, height: 7, borderRadius: 999, backgroundColor: TERM.red }} /> : <Icon name="check" size={11} color={TERM.green} />}
+          {running() ? <Spinner size={9} color={TERM.green} /> : stopped() ? <Icon name="stop" size={11} color={TERM.red} /> : <Icon name="check" size={11} color={TERM.green} />}
           {running() ? (
             <T size={11} mono color={TERM.green}>Running · {clock(elapsed())}</T>
           ) : stopped() ? (
@@ -1734,7 +1734,7 @@ export function TerminalStream(props: TerminalStreamProps) {
           borderColor: TERM.line,
         }}
       >
-        <Icon name={state() === "passed" ? "check-circle" : stopped() ? "alert" : "activity"} size={12} color={state() === "passed" ? TERM.green : stopped() ? TERM.red : TERM.dim} />
+        <Icon name={state() === "passed" ? "ok" : stopped() ? "stop" : "wave"} size={12} color={state() === "passed" ? TERM.green : stopped() ? TERM.red : TERM.dim} />
         {state() === "running" ? (
           <T size={11} mono color={TERM.dim} accessibilityLiveRegion="polite">Streaming {shown()} of {lines.length} lines</T>
         ) : stopped() ? (
@@ -1984,7 +1984,7 @@ export function CitationHoverCard(props: CitationHoverCardProps) {
                         ) : (
                           <T size={11.5} weight={500} tone="accentFg">Open source</T>
                         )}
-                        {opened() ? <Icon name="check" size={11} tone="accentFg" /> : <Icon name="external" size={11} tone="accentFg" />}
+                        {opened() ? <Icon name="check" size={11} tone="accentFg" /> : <Icon name="ext" size={11} tone="accentFg" />}
                       </Row>
                     </Row>
                   </Panel>
@@ -2193,7 +2193,7 @@ export function SourceStack(props: SourceStackProps) {
             ))}
           </Row>
           <T size={11.5} tone="fg2">{`${sources().length} sources`}</T>
-          <Icon name="chevron-down" size={10} tone="muted" />
+          <Icon name="chev-d" size={10} tone="muted" style={{ transform: opened() ? "rotate(180deg)" : undefined, transitionProperty: "transform", transitionDuration: ui().motion.base, transitionTimingFunction: ui().motion.ease }} />
         </Row>
         <View style={{ flex: 1 }} />
         {fanned() ? (
@@ -2263,7 +2263,7 @@ export function SourceStack(props: SourceStackProps) {
                         <View style={{ width: `${Math.round(s.relevance * 100)}%`, height: 4, borderRadius: 2, backgroundColor: ui().c.accentMark }} />
                       </View>
                       <IconButton
-                        icon="external"
+                        icon="ext"
                         size={22}
                         label={`Open ${s.title}`}
                         onPress={() => select(i)}

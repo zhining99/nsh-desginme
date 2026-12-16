@@ -1,5 +1,6 @@
 import {
   Canvas,
+  Clipboard,
   type TextStyle,
   Easing,
   computed,
@@ -20,8 +21,10 @@ import {
   Fold,
   Icon,
   IconButton,
+  MenuRow,
   Panel,
   Pill,
+  Popover,
   Reveal,
   Row,
   SectionLabel,
@@ -186,6 +189,20 @@ const CHART_DATA: Record<DefaultRangeKey, ChartData> = {
 
 const DEFAULT_RANGES: LineChartRange[] = RANGE_DEFS.map((r) => ({ ...r, ...CHART_DATA[r.key] }));
 
+interface ChartProject {
+  name: string;
+  mark: string;
+  color: () => string;
+  ink: string;
+  scale: number;
+}
+
+const CHART_PROJECTS: ChartProject[] = [
+  { name: "Website", mark: "W", color: () => ui().c.pb, ink: "#ffffff", scale: 1 },
+  { name: "Mobile app", mark: "M", color: () => ui().c.pl, ink: "#ffffff", scale: 0.58 },
+  { name: "Docs", mark: "D", color: () => ui().c.pm, ink: "#ffffff", scale: 0.27 },
+];
+
 function niceTop(max: number): number {
   const rough = Math.max(10, max * 1.08);
   const magnitude = Math.pow(10, Math.floor(Math.log10(rough)));
@@ -219,14 +236,18 @@ export function LineChart(props: LineChartProps) {
   const chartHeight = props.height ?? 170;
   const ranges = props.ranges ?? DEFAULT_RANGES;
   const range = signal(props.initialRange ?? "30d");
+  const project = signal(0);
+  const projectMenu = signal(false);
   const visible = signal<("current" | "previous")[]>(["current", "previous"]);
   const hover = signal<number | null>(null);
   const pinned = signal(false);
   const boxWidth = signal(0);
+  const activeProject = () => CHART_PROJECTS[project()] ?? CHART_PROJECTS[0];
 
   const reveal = signal(0);
   effect(() => {
     range();
+    project();
     if (reduceMotion()) {
       reveal.set(1);
       return;
@@ -244,7 +265,16 @@ export function LineChart(props: LineChartProps) {
   });
 
   const activeRange = () => ranges.find((r) => r.key === range()) ?? ranges[0] ?? DEFAULT_RANGES[1];
-  const data = () => activeRange();
+  const data = () => {
+    const chart = activeRange();
+    const scale = props.ranges == null ? activeProject().scale : 1;
+    if (scale === 1) return chart;
+    return {
+      ...chart,
+      current: chart.current.map((value) => Math.round(value * scale)),
+      previous: chart.previous.map((value) => Math.round(value * scale)),
+    };
+  };
   const series = () => chartSeries({ current: props.currentLabel ?? "This period", previous: props.previousLabel ?? "Previous" });
   const subtitle = computed(() => {
     if (props.subtitle != null) return props.subtitle;
@@ -311,7 +341,90 @@ export function LineChart(props: LineChartProps) {
     <Panel pad={16} style={{ width: "100%", maxWidth: 400 }}>
       <Row justify="space-between" align="flex-start" gap={8}>
         <Col gap={2} style={{ flex: 1, minWidth: 0 }}>
-          <T size={14} weight={500}>{title}</T>
+          <Row gap={6} align="center" style={{ minWidth: 0 }}>
+            <T size={14} weight={500} numberOfLines={1}>{title}</T>
+            {props.ranges == null ? (
+              <View style={{ position: "relative" }}>
+                <Row
+                  role="button"
+                  focusable
+                  accessibilityLabel={`Project: ${activeProject().name}`}
+                  onPress={() => projectMenu.update((open) => !open)}
+                  gap={5}
+                  style={{
+                    height: 26,
+                    paddingLeft: 4,
+                    paddingRight: 5,
+                    borderRadius: ui().r.sm,
+                    alignItems: "center",
+                    cursor: "pointer",
+                    backgroundColor: projectMenu() ? ui().c.row : "transparent",
+                    transitionProperty: "background-color",
+                    transitionDuration: ui().motion.fast,
+                    transitionTimingFunction: ui().motion.ease,
+                  }}
+                  hoverStyle={{ backgroundColor: ui().c.row }}
+                >
+                  <View
+                    style={{
+                      width: 18,
+                      height: 18,
+                      borderRadius: ui().r.xs,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: activeProject().color(),
+                    }}
+                  >
+                    <T size={10.5} weight={500} color={activeProject().ink} style={{ lineHeight: 18 }}>{activeProject().mark}</T>
+                  </View>
+                  <T size={13} weight={500} numberOfLines={1}>{activeProject().name}</T>
+                  <Icon name="chev-d" size={12} tone="muted" />
+                </Row>
+                <If when={projectMenu()}>
+                  <Popover top={30} left={0} width={188} style={{ padding: 4 }}>
+                    <Col gap={0}>
+                      {CHART_PROJECTS.map((item, index) => (
+                        <Row
+                          role="menuitemradio"
+                          focusable
+                          accessibilityLabel={item.name}
+                          accessibilityState={{ checked: project() === index }}
+                          onPress={() => {
+                            project.set(index);
+                            projectMenu.set(false);
+                          }}
+                          gap={8}
+                          style={{
+                            height: 30,
+                            paddingHorizontal: 8,
+                            borderRadius: ui().r.sm,
+                            alignItems: "center",
+                            cursor: "pointer",
+                          }}
+                          hoverStyle={{ backgroundColor: ui().c.row }}
+                        >
+                          <View
+                            style={{
+                              width: 18,
+                              height: 18,
+                              borderRadius: ui().r.xs,
+                              alignItems: "center",
+                              justifyContent: "center",
+                              backgroundColor: item.color(),
+                            }}
+                          >
+                            <T size={10.5} weight={500} color={item.ink} style={{ lineHeight: 18 }}>{item.mark}</T>
+                          </View>
+                          <T size={12.5} style={{ flex: 1 }}>{item.name}</T>
+                          {project() === index ? <Icon name="check" size={12} tone="accentFg" /> : null}
+                        </Row>
+                      ))}
+                    </Col>
+                  </Popover>
+                </If>
+              </View>
+            ) : null}
+          </Row>
           <Text style={textStyle(11.5, 400, "muted")}>{subtitle()}</Text>
         </Col>
         <Row gap={2}>
@@ -730,7 +843,7 @@ export function HealthScore(props: HealthScoreProps) {
             <Row justify="space-between" align="center">
               <Text style={textStyle(15, 500, "fg", { color: statusColor(bandStatus()) })}>{verdictText()}</Text>
               <Row gap={3}>
-                <Icon name={delta() >= 0 ? "arrow-up" : "arrow-down"} size={11} tone={delta() >= 0 ? "ok" : "bad"} />
+                <Icon name={delta() >= 0 ? "up" : "down"} size={11} tone={delta() >= 0 ? "ok" : "bad"} />
                 <Text style={textStyle(11.5, 400, "fg", { color: delta() >= 0 ? ui().c.ok : ui().c.muted, fontVariant: ["tabular-nums"] })}>
                   {deltaText()}
                 </Text>
@@ -793,7 +906,7 @@ export function HealthScore(props: HealthScoreProps) {
                         transitionTimingFunction: ui().motion.ease,
                       }}
                     >
-                      <Icon name="chevron-down" size={12} tone="muted" />
+                      <Icon name="chev-d" size={12} tone="muted" />
                     </View>
                   </Row>
                   <Fold open={opened() === f().key}>
@@ -815,7 +928,7 @@ export function HealthScore(props: HealthScoreProps) {
         </Col>
 
         <Row gap={10} style={{ paddingTop: 10, borderTopWidth: 1, borderColor: ui().c.line, alignItems: "center" }}>
-          <Icon name="spark" size={13} tone="accentFg" style={{ marginTop: 2 }} />
+          <Icon name="spark" size={14} tone="accentFg" style={{ marginTop: 2 }} />
           <View style={{ flex: 1 }}>
             <Text style={textStyle(11.5, 400, "fg2", { lineHeight: 17 })}>
               {done()
@@ -824,12 +937,12 @@ export function HealthScore(props: HealthScoreProps) {
             </Text>
           </View>
           <If when={done()} else={
-            <Pill size="sm" variant="primary" disabled={busy()} onPress={() => { busy.set(true); props.onNudge?.(); }} icon="spark">
+            <Pill size="sm" variant="primary" disabled={busy()} onPress={() => { busy.set(true); props.onNudge?.(); }} icon="mail">
               {busy() ? "Sending…" : props.nudgeLabel ?? "Send nudge"}
             </Pill>
           }>
             <Row gap={4} style={{ height: 24, paddingHorizontal: 8, borderRadius: ui().r.tag, backgroundColor: ui().c.okBg, alignItems: "center" }}>
-              <Icon name="check" size={11} tone="ok" />
+              <Icon name="check" size={12} tone="ok" />
               <T size={10.5} weight={500} tone="ok">Nudged</T>
             </Row>
           </If>
@@ -859,7 +972,7 @@ export interface StatCardsProps {
   onSelect?: (index: number, stat: StatMetric) => void;
 }
 
-const STAT_ICONS: IconName[] = ["activity", "clock", "check-circle"];
+const STAT_ICONS: IconName[] = ["spark", "clock", "ok"];
 
 function statColor(stat: StatMetric, index: number): string {
   return stat.color ? stat.color() : [ui().c.c1, ui().c.c2, ui().c.c3][index % 3];
@@ -867,9 +980,9 @@ function statColor(stat: StatMetric, index: number): string {
 
 function statDefs(): StatMetric[] {
   return [
-    { label: "Agent runs", value: 1284, delta: 12.4, points: [42, 48, 44, 55, 52, 63, 59, 68, 72, 70, 81, 88], color: () => ui().c.c1, icon: "activity" },
+    { label: "Agent runs", value: 1284, delta: 12.4, points: [42, 48, 44, 55, 52, 63, 59, 68, 72, 70, 81, 88], color: () => ui().c.c1, icon: "spark" },
     { label: "Hours saved", value: 342, delta: 8.1, points: [24, 28, 26, 31, 30, 34, 32, 37, 39, 38, 42, 46], color: () => ui().c.c2, icon: "clock" },
-    { label: "Success rate", value: 97, suffix: "%", delta: 0.6, points: [88, 90, 89, 92, 91, 93, 92, 94, 95, 94, 96, 97], color: () => ui().c.c3, icon: "check-circle" },
+    { label: "Success rate", value: 97, suffix: "%", delta: 0.6, points: [88, 90, 89, 92, 91, 93, 92, 94, 95, 94, 96, 97], color: () => ui().c.c3, icon: "ok" },
   ];
 }
 
@@ -962,14 +1075,14 @@ function StatTile(props: { stat: StatMetric; index: number; selected: () => bool
       hoverStyle={{ backgroundColor: ui().c.wash }}
     >
       <Row gap={5} align="center">
-        <Icon name={icon} size={11} tone="muted" />
+        <Icon name={icon} size={12} tone="muted" />
         <T size={10.5} tone="muted" numberOfLines={1}>{props.stat.label}</T>
       </Row>
       <Row gap={5} align="baseline" style={{ marginTop: 5 }}>
         <T size={18} weight={600} style={{ letterSpacing: -0.5, fontVariant: ["tabular-nums"] }}>{display}</T>
       </Row>
       <Row gap={4} align="center" style={{ marginTop: 2 }}>
-        <Icon name={good ? "arrow-up" : "arrow-down"} size={10} tone={good ? "ok" : "bad"} />
+        <Icon name={good ? "up" : "down"} size={10} tone={good ? "ok" : "bad"} />
         <T size={10.5} weight={500} tone={good ? "ok" : "bad"} style={{ fontVariant: ["tabular-nums"] }}>
           {`${good ? "+" : "−"}${Math.abs(props.stat.delta)}%`}
         </T>
@@ -1205,20 +1318,20 @@ export function DatePicker(props: DatePickerProps = {}) {
           transitionTimingFunction: ui().motion.ease,
         }}
       >
-        <Icon name="calendar" size={14} tone="muted" />
+        <Icon name="cal" size={14} tone="muted" />
         <View style={{ flex: 1 }}>
           <Text style={textStyle(12.5, 400, start() != null ? "fg" : "muted")}>{rangeLabel()}</Text>
         </View>
-        <Icon name={open() ? "chevron-up" : "chevron-down"} size={12} tone="muted" />
+        <Icon name={open() ? "chev-u" : "chev-d"} size={12} tone="muted" />
       </Row>
 
       <Fold open={open()} style={{ position: "absolute", top: 48, left: 0, right: 0, zIndex: 40, borderRadius: ui().r.card, boxShadow: ui().shadow.pop }}>
         <Panel pad={0} elevation="none" radius={ui().r.card} style={{ zIndex: 40 }}>
           <View style={{ padding: 14 }}>
             <Row justify="space-between" align="center" style={{ marginBottom: 6 }}>
-              <IconButton icon="chevron-left" size={26} label="Previous month" onPress={() => go(-1)} />
+              <IconButton icon="chev-l" size={26} label="Previous month" onPress={() => go(-1)} />
               <Text style={textStyle(13, 500)}>{monthLabel()}</Text>
-              <IconButton icon="chevron-right" size={26} label="Next month" onPress={() => go(1)} />
+              <IconButton icon="chev-r" size={26} label="Next month" onPress={() => go(1)} />
             </Row>
 
             <View style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", marginBottom: 2 }}>
@@ -1326,7 +1439,9 @@ export function DatePicker(props: DatePickerProps = {}) {
 /* ================================================================ Segmented control */
 
 export interface SegmentOption {
-  label: string;
+  label?: string;
+  icon?: IconName;
+  accessibilityLabel?: string;
   count?: number;
 }
 
@@ -1398,6 +1513,7 @@ export function SegmentedControl(props: SegmentedControlProps) {
         <View
           role="tab"
           focusable
+          accessibilityLabel={option.accessibilityLabel ?? option.label}
           accessibilityState={{ selected: current() === i }}
           onPress={() => {
             current.set(i);
@@ -1414,7 +1530,8 @@ export function SegmentedControl(props: SegmentedControlProps) {
             position: "relative",
             zIndex: 1,
             height: 30,
-            paddingHorizontal: 14,
+            minWidth: option.icon != null && option.label == null ? 36 : undefined,
+            paddingHorizontal: option.icon != null && option.label == null ? 0 : 14,
             borderRadius: ui().r.pill,
             flexDirection: "row",
             alignItems: "center",
@@ -1423,15 +1540,20 @@ export function SegmentedControl(props: SegmentedControlProps) {
             cursor: "pointer",
           }}
         >
-          <Text
-            style={textStyle(13, current() === i ? 500 : 400, current() === i ? "fg" : "fg2", {
-              transitionProperty: "color",
-              transitionDuration: ui().motion.fast,
-              transitionTimingFunction: ui().motion.ease,
-            })}
-          >
-            {option.label}
-          </Text>
+          {option.icon != null ? (
+            <Icon name={option.icon} size={14} tone={current() === i ? "fg" : "fg2"} />
+          ) : null}
+          {option.label != null ? (
+            <Text
+              style={textStyle(13, current() === i ? 500 : 400, current() === i ? "fg" : "fg2", {
+                transitionProperty: "color",
+                transitionDuration: ui().motion.fast,
+                transitionTimingFunction: ui().motion.ease,
+              })}
+            >
+              {option.label}
+            </Text>
+          ) : null}
           {option.count != null ? (
             <View
               style={{
@@ -1462,51 +1584,137 @@ export function SegmentedControl(props: SegmentedControlProps) {
   );
 }
 
-const VIEW_COPY = [
-  { title: "Tuesday, Dec 15", meta: "3 events · 1 focus block" },
-  { title: "Dec 14 – 20", meta: "12 events · 2 conflicts" },
-  { title: "December 2026", meta: "48 events · 6 people" },
+const SEG_MONTH_EVENTS: { m: number; d: number; title: string; time: string; live?: boolean }[] = [
+  { m: 11, d: 15, title: "Kickoff", time: "10:00" },
+  { m: 11, d: 18, title: "Design sign-off", time: "16:00" },
+  { m: 11, d: 22, title: "Pricing goes live", time: "10:00", live: true },
 ];
+
+const SEG_WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
 
 export function SegmentedControlDemo() {
   const view = signal(1);
+  const month = signal({ y: 2026, m: 11 });
+  const selected = signal(dayKey(2026, 11, 18));
+  const monthEvents = computed(() => SEG_MONTH_EVENTS.filter((event) => event.m === month().m && month().y === 2026));
+  const selectedEvent = computed(() => {
+    const parts = partsOf(selected());
+    return SEG_MONTH_EVENTS.find((event) => event.m === parts.m && event.d === parts.d);
+  });
+  const stepMonth = (delta: number) => {
+    const next = new Date(month().y, month().m + delta, 1);
+    const target = { y: next.getFullYear(), m: next.getMonth() };
+    month.set(target);
+    const first = SEG_MONTH_EVENTS.find((event) => event.m === target.m && target.y === 2026);
+    selected.set(dayKey(target.y, target.m, first?.d ?? 1));
+  };
   return (
     <Panel pad={16} style={{ width: "100%", maxWidth: 400 }}>
       <Col gap={12}>
         <Row justify="space-between" align="center" gap={8}>
-          <T size={14} weight={500}>Launch calendar</T>
-          <SegmentedControl options={[{ label: "Day" }, { label: "Week" }, { label: "Month" }]} initial={1} onChange={(i) => view.set(i)} label="Calendar view" />
+          <Row gap={2} align="center" style={{ minWidth: 0 }}>
+            <IconButton icon="chev-l" size={26} label="Previous month" onPress={() => stepMonth(-1)} />
+            <T size={14} weight={500} numberOfLines={1}>{`${MONTHS_LONG[month().m]} ${month().y}`}</T>
+            <IconButton icon="chev-r" size={26} label="Next month" onPress={() => stepMonth(1)} />
+          </Row>
+          <SegmentedControl
+            options={[
+              { icon: "list", accessibilityLabel: "List" },
+              { icon: "cal", accessibilityLabel: "Calendar" },
+            ]}
+            initial={1}
+            onChange={(i) => view.set(i)}
+            label="View"
+          />
         </Row>
-        <Each of={[view()]}>
+        <Each of={[`${view()}-${month().y}-${month().m}`]}>
           {() => (
             <Reveal>
-              <Col gap={12}>
-                <Row gap={8} align="center">
-                  <Icon name="calendar" size={13} tone="muted" />
-                  <Text style={textStyle(12.5, 500)}>{VIEW_COPY[view()].title}</Text>
-                  <View style={{ flex: 1 }} />
-                  <Text style={textStyle(11, 400, "muted")}>{VIEW_COPY[view()].meta}</Text>
-                </Row>
-                <Row gap={4}>
-                  {[0, 1, 2, 3, 4, 5, 6].map((d) => (
-            <View
-              style={{
-                flex: 1,
-                height: 26,
-                borderRadius: ui().r.sm,
-                backgroundColor: view() === 0 ? (d === 1 ? ui().c.accent : ui().c.row) : view() === 1 ? (d > 0 && d < 5 ? ui().c.accentBg : ui().c.row) : ui().c.row,
-                alignItems: "center",
-                justifyContent: "center",
-                transitionProperty: "background-color",
-                transitionDuration: ui().motion.base,
-                transitionTimingFunction: ui().motion.ease,
-              }}
-            >
-              <Text style={textStyle(9.5, 400, "fg", { color: view() === 0 && d === 1 ? ui().c.onAccent : ui().c.muted })}>{WEEKDAYS[(d + 1) % 7]}</Text>
-            </View>
-                  ))}
-                </Row>
-              </Col>
+              {view() === 1 ? (
+                <Col gap={6}>
+                  <View style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))" }}>
+                    {SEG_WEEKDAYS.map((weekday) => (
+                      <T size={10} tone="muted" align="center" style={{ lineHeight: 18 }}>{weekday}</T>
+                    ))}
+                  </View>
+                  <View style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", rowGap: 2 }}>
+                    <Each of={monthCells(month().y, month().m)} key={(cell) => cell.key}>
+                      {(cell) => {
+                        const hasEvent = computed(() => cell().inMonth && monthEvents().some((event) => event.d === cell().day));
+                        const chosen = computed(() => cell().key === selected());
+                        const today = computed(() => cell().key === dayKey(TODAY_Y, TODAY_M, TODAY_D));
+                        return (
+                          <View
+                            role="button"
+                            focusable
+                            accessibilityLabel={`${MONTHS_LONG[cell().month]} ${cell().day}, ${cell().year}`}
+                            accessibilityState={{ selected: chosen() }}
+                            onPress={() => selected.set(cell().key)}
+                            style={{ height: 24, alignItems: "center", justifyContent: "center", cursor: "pointer" }}
+                          >
+                            <View
+                              style={{
+                                width: 22,
+                                height: 22,
+                                borderRadius: 999,
+                                alignItems: "center",
+                                justifyContent: "center",
+                                backgroundColor: chosen() ? ui().c.accent : hasEvent() ? ui().c.accentBg : "transparent",
+                                boxShadow: today() && !chosen() ? `inset 0 0 0 1px ${withAlpha(ui().c.lineStrong, 0.65)}` : undefined,
+                              }}
+                            >
+                              <Text
+                                style={textStyle(10.5, chosen() ? 500 : 400, "fg", {
+                                  color: chosen() ? ui().c.onAccent : cell().inMonth ? ui().c.fg : ui().c.muted,
+                                  fontVariant: ["tabular-nums"],
+                                })}
+                              >
+                                {cell().day}
+                              </Text>
+                            </View>
+                          </View>
+                        );
+                      }}
+                    </Each>
+                  </View>
+                  <Row gap={6} align="center" style={{ paddingTop: 6, borderTopWidth: 1, borderColor: ui().c.line }}>
+                    <Text style={textStyle(11, 500, "fg", { fontVariant: ["tabular-nums"] })}>{`${MONTHS[partsOf(selected()).m]} ${partsOf(selected()).d}`}</Text>
+                    {selectedEvent() ? (
+                      <Text style={textStyle(11, 400, "muted")}>{`${selectedEvent()!.title} · ${selectedEvent()!.time}`}</Text>
+                    ) : (
+                      <Text style={textStyle(11, 400, "muted")}>Nothing planned</Text>
+                    )}
+                  </Row>
+                </Col>
+              ) : (
+                <Col gap={2}>
+                  {monthEvents().length ? (
+                    <Each of={monthEvents()} key={(event) => `${event.m}-${event.d}`}>
+                      {(event) => (
+                        <Row
+                          role="button"
+                          focusable
+                          onPress={() => {
+                            selected.set(dayKey(month().y, month().m, event().d));
+                            view.set(1);
+                          }}
+                          gap={8}
+                          align="center"
+                          style={{ height: 34, paddingHorizontal: 8, borderRadius: ui().r.sm, cursor: "pointer" }}
+                          hoverStyle={{ backgroundColor: ui().c.row }}
+                        >
+                          <Text style={textStyle(11, 400, "muted", { width: 48, fontVariant: ["tabular-nums"] })}>{`${MONTHS[month().m]} ${event().d}`}</Text>
+                          <Text style={textStyle(12.5, 500, "fg2", { flex: 1 })}>{event().title}</Text>
+                          {event().live ? <View style={{ width: 5, height: 5, borderRadius: 999, backgroundColor: ui().c.accentMark }} /> : null}
+                          <Text style={textStyle(10.5, 400, "muted", { fontVariant: ["tabular-nums"] })}>{event().time}</Text>
+                        </Row>
+                      )}
+                    </Each>
+                  ) : (
+                    <Text style={textStyle(11.5, 400, "muted", { paddingVertical: 14 })}>Nothing planned this month</Text>
+                  )}
+                </Col>
+              )}
             </Reveal>
           )}
         </Each>
@@ -1655,6 +1863,8 @@ export function EventCalendar(props: EventCalendarProps) {
   const selectedDay = signal(props.initialDay ?? Math.max(0, days.findIndex((d) => d.today)));
   const selectedEvent = signal<string | null>(null);
   const joining = signal<string | null>(null);
+  const found = signal(false);
+  const notes = signal<"idle" | "busy" | "done">("idle");
   const events = signal<CalendarEvent[]>(props.events ?? CAL_EVENTS);
   const now = props.now === undefined ? CAL_NOW : props.now;
   const todayIndex = days.findIndex((d) => d.today);
@@ -1662,6 +1872,12 @@ export function EventCalendar(props: EventCalendarProps) {
   effect(() => {
     if (joining() == null) return;
     const id = setTimeout(() => joining.set(null), 1300);
+    return () => clearTimeout(id);
+  });
+
+  effect(() => {
+    if (notes() !== "busy") return;
+    const id = setTimeout(() => notes.set("done"), 900);
     return () => clearTimeout(id);
   });
 
@@ -1680,17 +1896,22 @@ export function EventCalendar(props: EventCalendarProps) {
 
   return (
     <Panel pad={0} style={{ width: "100%", maxWidth: 420, position: "relative", overflow: "hidden" }}>
-      <Row justify="space-between" align="center" style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 }}>
-        <Col gap={1}>
+      <Row justify="space-between" align="flex-start" gap={8} style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 }}>
+        <Col gap={1} style={{ flex: 1, minWidth: 0 }}>
           <T size={14} weight={500}>{title}</T>
           <T size={11} tone="muted">{days.length} days · {events().length} events</T>
         </Col>
-        {now == null ? null : (
-          <Row gap={6} align="center">
-            <View style={{ width: 6, height: 6, borderRadius: 999, backgroundColor: ui().c.badMark }} />
-            <T size={10.5} tone="muted">Now {clockHour(now)}</T>
-          </Row>
-        )}
+        <Col gap={5} align="flex-end">
+          {now == null ? null : (
+            <Row gap={6} align="center">
+              <View style={{ width: 6, height: 6, borderRadius: 999, backgroundColor: ui().c.badMark }} />
+              <T size={10.5} tone="muted">Now {clockHour(now)}</T>
+            </Row>
+          )}
+          <Pill size="sm" variant="soft" icon="spark" accessibilityLabel="Find 45 min for a design review" onPress={() => found.set(true)}>
+            {found() ? "Everyone is free Wed 1:30" : "Find 45 min for a design review"}
+          </Pill>
+        </Col>
       </Row>
 
       <Row gap={0} style={{ paddingHorizontal: 16, borderBottomWidth: 1, borderColor: ui().c.line, paddingBottom: 8 }}>
@@ -1708,6 +1929,7 @@ export function EventCalendar(props: EventCalendarProps) {
               onPress={() => {
                 selectedDay.set(d);
                 selectedEvent.set(null);
+                notes.set("idle");
                 props.onDayChange?.(d, day);
                 props.onEventSelect?.(null);
               }}
@@ -1799,6 +2021,7 @@ export function EventCalendar(props: EventCalendarProps) {
                       const ev = event();
                       const next = isSelected() ? null : ev.id;
                       selectedEvent.set(next);
+                      notes.set("idle");
                       props.onEventSelect?.(next == null ? null : ev);
                     }}
                     style={{
@@ -1864,20 +2087,37 @@ export function EventCalendar(props: EventCalendarProps) {
                   <Row gap={8} align="center">
                     <View style={{ width: 9, height: 9, borderRadius: ui().r.tiny, backgroundColor: pair.fg }} />
                     <T size={13} weight={500} style={{ flex: 1 }} numberOfLines={1}>{event.title}</T>
-                    <IconButton icon="x" size={22} label="Close event" onPress={() => { selectedEvent.set(null); props.onEventSelect?.(null); }} />
+                    <IconButton icon="x" size={22} label="Close event" onPress={() => { selectedEvent.set(null); notes.set("idle"); props.onEventSelect?.(null); }} />
                   </Row>
                   <Row gap={6} align="center" style={{ paddingLeft: 17 }}>
                     <T size={11} tone="muted">{eventDay?.weekday ?? WEEKDAYS[(event.day + 1) % 7]} {eventDay?.date ?? CAL_DAYS[event.day]} · {clockHour(event.start)} – {clockHour(event.end)}</T>
-                    <View style={{ flex: 1 }} />
-                    <If when={joining() === event.id} else={
-                      <Pill size="sm" variant="primary" onPress={() => { joining.set(event.id); props.onJoin?.(event); }}>Join</Pill>
-                    }>
-                      <Pill size="sm" variant="primary" disabled>Opening…</Pill>
-                    </If>
                   </Row>
                   <Row gap={7} align="center" style={{ paddingLeft: 17 }}>
                     <AvatarStack people={event.people.map((p) => ({ initials: p.initials, color: p.color }))} size={20} />
                     <T size={10.5} tone="muted">{event.people.length} invited</T>
+                  </Row>
+                  {notes() === "done" ? (
+                    <Row gap={6} align="center" style={{ paddingLeft: 17 }}>
+                      <Icon name="spark" size={12} tone="accentFg" />
+                      <T size={10.5} tone="fg2" style={{ flex: 1 }}>Last week's decisions and 3 open questions.</T>
+                    </Row>
+                  ) : null}
+                  <Row gap={6} align="center" style={{ paddingLeft: 17 }}>
+                    <Pill
+                      size="sm"
+                      variant="line"
+                      icon={notes() === "done" ? "check" : "spark"}
+                      disabled={notes() !== "idle"}
+                      onPress={() => notes.set("busy")}
+                    >
+                      {notes() === "busy" ? "Writing…" : "Prep notes"}
+                    </Pill>
+                    <View style={{ flex: 1 }} />
+                    <If when={joining() === event.id} else={
+                      <Pill size="sm" variant="primary" icon="play" onPress={() => { joining.set(event.id); props.onJoin?.(event); }}>Join</Pill>
+                    }>
+                      <Pill size="sm" variant="primary" icon="play" disabled>Opening…</Pill>
+                    </If>
                   </Row>
                 </Col>
               );
@@ -1945,7 +2185,11 @@ export interface MeetingCardProps {
   now?: number;
   onRsvpChange?: (rsvp: Rsvp) => void;
   onJoin?: () => void;
+  onCopyLink?: () => void;
+  onMenuAction?: (action: "invite" | "calendar" | "copy") => void;
 }
+
+const MEET_URL = "https://meet.google.com/nax-wqkf-stu";
 
 function parseClock(value: string): number | null {
   const match = /^(\d{1,2}):(\d{2})/.exec(value.trim());
@@ -1964,12 +2208,39 @@ export function MeetingCard(props: MeetingCardProps) {
   const agenda = props.agenda ?? AGENDA;
   const rsvp = signal<Rsvp>(props.initialRsvp ?? "going");
   const joining = signal(false);
+  const copied = signal(false);
+  const menuOpen = signal(false);
+  const menuDone = signal(false);
 
   effect(() => {
     if (!joining()) return;
     const id = setTimeout(() => joining.set(false), 1500);
     return () => clearTimeout(id);
   });
+
+  effect(() => {
+    if (!copied()) return;
+    const id = setTimeout(() => copied.set(false), 1500);
+    return () => clearTimeout(id);
+  });
+
+  effect(() => {
+    if (!menuDone()) return;
+    const id = setTimeout(() => menuDone.set(false), 1500);
+    return () => clearTimeout(id);
+  });
+
+  const copyLink = () => {
+    Clipboard.writeText(MEET_URL);
+    copied.set(true);
+    props.onCopyLink?.();
+  };
+  const runMenuAction = (action: "invite" | "calendar" | "copy") => {
+    menuOpen.set(false);
+    menuDone.set(true);
+    if (action === "copy") Clipboard.writeText(`${props.title ?? "Pricing review"}, ${date} ${start} to ${end}\n${MEET_URL}`);
+    props.onMenuAction?.(action);
+  };
 
   const startHour = parseClock(start) ?? 10.5;
   const endHour = parseClock(end) ?? Math.max(startHour + 0.25, 11.25);
@@ -1993,7 +2264,7 @@ export function MeetingCard(props: MeetingCardProps) {
               <T size={11.5} tone="muted">{date} · {start} – {end} {meridiem}</T>
             </Col>
             <Row gap={4} align="center" style={{ height: 20, paddingHorizontal: 7, borderRadius: ui().r.tag, backgroundColor: ui().c.okBg }}>
-              <View style={{ width: 5, height: 5, borderRadius: 999, backgroundColor: ui().c.okMark }} />
+              <Icon name="clock" size={12} tone="ok" />
               <T size={10.5} weight={500} color={ui().c.ok}>{props.statusLabel ?? "Live · 33 min left"}</T>
             </Row>
           </Row>
@@ -2036,10 +2307,18 @@ export function MeetingCard(props: MeetingCardProps) {
             <AvatarStack people={people.map((p) => ({ initials: p.initials, color: p.color }))} size={24} />
             <T size={11.5} tone="muted">{goingLabel}</T>
             <View style={{ flex: 1 }} />
-            <Row gap={4} align="center">
-              <View style={{ width: 5, height: 5, borderRadius: 999, backgroundColor: ui().c.okMark }} />
-              <T size={10.5} tone="muted">Meet</T>
-            </Row>
+            <View
+              role="button"
+              focusable
+              accessibilityLabel={copied() ? "Link copied" : "Copy Google Meet link"}
+              onPress={copyLink}
+              style={{ width: 28, height: 28, borderRadius: ui().r.pill, alignItems: "center", justifyContent: "center", cursor: "pointer" }}
+              hoverStyle={{ backgroundColor: ui().c.row }}
+              activeStyle={{ opacity: 0.7 }}
+              focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
+            >
+              <Icon name={copied() ? "check" : "link"} size={14} color={copied() ? ui().c.okMark : ui().c.fg2} />
+            </View>
           </Row>
 
           <Col gap={0} style={{ paddingTop: 10, borderTopWidth: 1, borderColor: ui().c.line }}>
@@ -2105,6 +2384,18 @@ export function MeetingCard(props: MeetingCardProps) {
             }>
               <Pill size="sm" variant="primary" icon="play" disabled>Opening…</Pill>
             </If>
+            <View style={{ position: "relative" }}>
+              <IconButton icon={menuDone() ? "check" : "chev-d"} size={28} label="More for this meeting" onPress={() => menuOpen.update((open) => !open)} />
+              <If when={menuOpen()}>
+                <Popover bottom={34} right={0} width={190} style={{ padding: 4 }}>
+                  <Col gap={0}>
+                    <MenuRow icon="mail" label="Send invite" onPress={() => runMenuAction("invite")} />
+                    <MenuRow icon="cal" label="Add to calendar" onPress={() => runMenuAction("calendar")} />
+                    <MenuRow icon="copy" label="Copy invitation" onPress={() => runMenuAction("copy")} />
+                  </Col>
+                </Popover>
+              </If>
+            </View>
           </Row>
         </Col>
       </Panel>

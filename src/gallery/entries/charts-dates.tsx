@@ -68,9 +68,9 @@ export const chartsDatesEntries: ComponentEntry[] = [
   title="Workspace"
   period="Last 30 days"
   stats={[
-    { label: "Agent runs", value: 1284, delta: 12.4, points: [42, 48, 44, 55, 63, 72, 81, 88], icon: "activity" },
+    { label: "Agent runs", value: 1284, delta: 12.4, points: [42, 48, 44, 55, 63, 72, 81, 88], icon: "spark" },
     { label: "Hours saved", value: 342, delta: 8.1, points: [24, 28, 31, 34, 37, 42, 46], icon: "clock" },
-    { label: "Success rate", value: 97, suffix: "%", delta: 0.6, points: [88, 90, 92, 94, 96, 97], icon: "check-circle" },
+    { label: "Success rate", value: 97, suffix: "%", delta: 0.6, points: [88, 90, 92, 94, 96, 97], icon: "ok" },
   ]}
   initialSelected={0}
   onSelect={(index, stat) => setSelected(stat.label)}
@@ -112,9 +112,12 @@ export const chartsDatesEntries: ComponentEntry[] = [
     code: `import { SegmentedControl } from "./designme";
 
 <SegmentedControl
-  options={[{ label: "Day" }, { label: "Week", count: 12 }, { label: "Month" }]}
+  options={[
+    { icon: "list", accessibilityLabel: "List" },
+    { icon: "cal", accessibilityLabel: "Calendar" },
+  ]}
   initial={1}
-  label="Calendar view"
+  label="View"
   onChange={(index) => setView(index)}
 />`,
     tags: ["switch", "tabs", "counts"],
