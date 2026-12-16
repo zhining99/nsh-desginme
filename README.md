@@ -39,9 +39,13 @@ The sidebar groups components the way designme.dev does:
 | Agent components | Conversation (7), Agent status (15), Review and approve (5), Sources and output (3), Workspace (9) |
 | App basics | Charts and tables (3), Dates (4), Forms and inputs (3), Collaboration (5), Product (1) |
 
-Each card opens a detail page with a large live stage, variant switcher, Replay,
-interaction hint, and a copyable TSX snippet. The style switcher in the top bar
-re-skins the entire gallery and every demo; the moon/sun toggles light and dark.
+ Each card opens a detail page with a large live stage, variant switcher, Replay,
+ interaction hint, and a copyable TSX snippet. The style switcher in the top bar
+ re-skins the entire gallery and every demo; the moon/sun toggles light and dark.
+ 
+ Navigation is kept in the URL (`#/components/<id>`, `#/categories/<id>`), so a
+ component page survives a reload, can be shared as a deep link, and browser
+ back and forward walk the same history.
 
 ## Use a component
 

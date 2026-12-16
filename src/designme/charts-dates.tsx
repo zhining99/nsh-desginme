@@ -1526,6 +1526,17 @@ export function SegmentedControl(props: SegmentedControlProps) {
               return next;
             });
           }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowRight") {
+              const next = (i + 1) % options.length;
+              current.set(next);
+              props.onChange?.(next);
+            } else if (e.key === "ArrowLeft") {
+              const next = (i - 1 + options.length) % options.length;
+              current.set(next);
+              props.onChange?.(next);
+            }
+          }}
           style={{
             position: "relative",
             zIndex: 1,
@@ -1539,6 +1550,7 @@ export function SegmentedControl(props: SegmentedControlProps) {
             gap: 6,
             cursor: "pointer",
           }}
+          focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
         >
           {option.icon != null ? (
             <Icon name={option.icon} size={14} tone={current() === i ? "fg" : "fg2"} />

@@ -1,3 +1,4 @@
+import { View } from "nsh";
 import type { ComponentEntry } from "../types";
 import {
   AgentRunTimeline,
@@ -17,6 +18,14 @@ import {
   TraceView,
   WebSearch,
 } from "../../designme/agent-status";
+
+function ContextMeterDemo() {
+  return (
+    <View style={{ width: "100%", alignItems: "center", paddingTop: 150 }}>
+      <ContextMeter />
+    </View>
+  );
+}
 
 export const agentStatusEntries: ComponentEntry[] = [
   {
@@ -123,7 +132,7 @@ export const agentStatusEntries: ComponentEntry[] = [
     name: "Context meter",
     category: "agent-status",
     description: "How full the context is and what fills it, with Compact to free room.",
-    demo: ContextMeter,
+    demo: ContextMeterDemo,
     hint: "Open the pill, hover a part, then compact or undo.",
     code: `import { ContextMeter } from "./designme";
 
@@ -137,7 +146,7 @@ export const agentStatusEntries: ComponentEntry[] = [
   compactAmount={12}
 />`,
     tags: ["context", "tokens"],
-    stageHeight: 200,
+    stageHeight: 440,
   },
   {
     id: "run-cost",
