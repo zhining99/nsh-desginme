@@ -80,6 +80,74 @@ with the lime accent; Soft is the quiet, plush blue; Studio is the black-and-whi
 chrome with fully round controls. Status colors, tags, chart series and avatars keep
 designme's values in every style, and dark mode follows the style's own rules.
 
+## 作为包使用
+
+This repository is also an installable package, `nsh-designme` (v0.2.0). It ships the
+TSX sources directly: nsh's bundler reads `package.json` `exports`, so there is no
+`dist/` build step. Install from Git, a local checkout, or a tarball made with
+`bun pm pack`:
+
+```sh
+bun add github:zhining99/nsh-desginme          # package name: nsh-designme
+bun add file:/path/to/nsh-desginme             # local checkout
+bun add file:/path/to/nsh-designme-0.2.0.tgz   # packed tarball
+```
+
+The root export carries every component plus the theme helpers; each group has its
+own subpath, as do the theme, icons and primitives:
+
+| Import | Examples |
+| --- | --- |
+| `nsh-designme` | `StatusPill`, `Composer`, `LineChart`, `setStyle`, `setMode`, `ui` |
+| `nsh-designme/conversation` | `LiveAnswer`, `Composer`, `ModelPicker` |
+| `nsh-designme/agent-status` | `StatusPill`, `Thinking`, `DelegationTree` |
+| `nsh-designme/review-sources` | `PlanReview`, `PermissionGate`, `InlineTextDiff` |
+| `nsh-designme/workspace` | `ToolRail`, `CommandPalette`, `RunDrawer` |
+| `nsh-designme/charts-dates` | `LineChart`, `HealthScore`, `DatePicker` |
+| `nsh-designme/forms-collab` | `Tooltip`, `SearchInput`, `Comments` |
+| `nsh-designme/theme` | `setStyle`, `setMode`, `styleSignal`, `ui` |
+| `nsh-designme/icons` | `ICON_ASSETS`, `IconName` |
+| `nsh-designme/primitives` | `Icon`, `Panel`, `Row`, `Col` |
+
+```tsx
+import { mount } from "nsh";
+import { StatusPill, Composer, setStyle, setMode } from "nsh-designme";
+import { LiveAnswer } from "nsh-designme/conversation";
+import { Icon } from "nsh-designme/primitives";
+import { ICON_ASSETS } from "nsh-designme/icons";
+
+setStyle("blueprint");
+setMode("light");
+
+function App() {
+  return (
+    <>
+      <Icon name="spark" size={16} />
+      <StatusPill state="working" label="Applying the discount" meta="3 of 4" />
+      <LiveAnswer />
+      <Composer placeholder="Ask something" />
+    </>
+  );
+}
+
+mount(App);
+```
+
+SVG assets resolve relative to the package's sources, so nsh collects them into the
+consuming app's build; no copying of `src/icons/` is needed. The package does not set
+`sideEffects: false`: nsh's headless test runner skips test files in a package that
+declares it, and this repository's own tests must keep running.
+
+Verified with nsh 0.9.0 and bun 1.4.5:
+
+- this repo: `nsh check` exit 0, `nsh test` 11 passed, `nsh run --target web` built and
+  served the gallery (HTTP 200);
+- `bun pm pack`: 142 files — `package.json`, `README.md`, `src/designme/`, `src/icons/`,
+  `src/icons.ts`, `src/primitives.tsx`, `src/theme.ts`; no gallery or screenshots;
+- a minimal fixture app installed from the tarball with `bun add file:…tgz`, importing
+  the root and `conversation`, `primitives`, `icons`, `theme` subpaths: `nsh check`
+  exit 0, `nsh build` built `App.tsx` with **128 assets** (the SVG icon set).
+
 ## Motion
 
 The rebuild keeps designme's motion language rather than a generic fade:

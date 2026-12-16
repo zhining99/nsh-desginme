@@ -1,0 +1,27 @@
+{
+  "name": "nsh-designme",
+  "version": "0.2.0",
+  "description": "Designme components for Native Shell (nsh), rebuilt in TSX",
+  "type": "module",
+  "license": "MIT",
+  "types": "./src/designme/index.ts",
+  "exports": {
+    ".": "./src/designme/index.ts",
+    "./conversation": "./src/designme/conversation.tsx",
+    "./agent-status": "./src/designme/agent-status.tsx",
+    "./review-sources": "./src/designme/review-sources.tsx",
+    "./workspace": "./src/designme/workspace.tsx",
+    "./charts-dates": "./src/designme/charts-dates.tsx",
+    "./forms-collab": "./src/designme/forms-collab.tsx",
+    "./theme": "./src/theme.ts",
+    "./icons": "./src/icons.ts",
+    "./primitives": "./src/primitives.tsx"
+  },
+  "files": [
+    "src/designme",
+    "src/icons",
+    "src/icons.ts",
+    "src/primitives.tsx",
+    "src/theme.ts"
+  ]
+}
