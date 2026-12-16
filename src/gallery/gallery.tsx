@@ -1,4 +1,4 @@
-import { Clipboard, Scroll, View, platform, signal, windowSize } from "nsh";
+import { Clipboard, Scroll, UrlScheme, View, effect, platform, signal, windowSize } from "nsh";
 import { Input, TitleBar } from "nsh/base";
 import {
   Avatar,
@@ -606,9 +606,45 @@ function NarrowCategories(props: { category: CategoryId | "all"; onCategory: (id
   );
 }
 
-const galleryCategory = signal<CategoryId | "all">("all");
-const gallerySelected = signal<string | null>(null);
+const routeHash = (category: CategoryId | "all", selected: string | null): string => {
+  if (selected) return `#/components/${encodeURIComponent(selected)}`;
+  if (category !== "all") return `#/categories/${category}`;
+  return "#/";
+};
+
+function parseRoute(url: string | null): { category: CategoryId | "all"; selected: string | null } {
+  if (!url) return { category: "all", selected: null };
+  const hashIndex = url.indexOf("#");
+  if (hashIndex < 0) return { category: "all", selected: null };
+  const path = url.slice(hashIndex + 1).split("?")[0].replace(/^\/+/, "");
+  const parts = path.split("/").filter(Boolean).map((part) => {
+    try { return decodeURIComponent(part); } catch { return part; }
+  });
+  if (parts[0] === "components" && parts[1]) return { category: "all", selected: parts[1] };
+  if (parts[0] === "categories" && parts[1] && CATEGORIES.some((item) => item.id === parts[1])) {
+    return { category: parts[1] as CategoryId, selected: null };
+  }
+  return { category: "all", selected: null };
+}
+
+const initialRoute = parseRoute(UrlScheme.url());
+const galleryCategory = signal<CategoryId | "all">(initialRoute.category);
+const gallerySelected = signal<string | null>(initialRoute.selected);
 const galleryQuery = signal("");
+let routeSyncing = false;
+
+function writeRoute(category: CategoryId | "all", selected: string | null, history: "push" | "replace" = "push") {
+  const next = routeHash(category, selected);
+  const route = parseRoute(UrlScheme.url());
+  const current = routeHash(route.category, route.selected);
+  if (next === current) return;
+  routeSyncing = true;
+  try {
+    UrlScheme.setUrl(next, { history });
+  } finally {
+    routeSyncing = false;
+  }
+}
 
 export function Gallery(props: { entries: ComponentEntry[] }) {
   const width = windowSize().width;
@@ -618,9 +654,34 @@ export function Gallery(props: { entries: ComponentEntry[] }) {
   const selected = gallerySelected;
   const query = galleryQuery;
 
+  const applyRoute = (url: string | null) => {
+    const route = parseRoute(url);
+    const exists = route.selected ? props.entries.some((item) => item.id === route.selected) : true;
+    category.set(route.category);
+    selected.set(exists ? route.selected : null);
+    query.set("");
+  };
+
+  effect(() => {
+    const off = UrlScheme.on("change", (change) => {
+      if (routeSyncing) return;
+      applyRoute(change.url);
+    });
+    applyRoute(UrlScheme.url());
+    return off;
+  });
+
+  const go = (nextCategory: CategoryId | "all", nextSelected: string | null) => {
+    category.set(nextCategory);
+    selected.set(nextSelected);
+    query.set("");
+    writeRoute(nextCategory, nextSelected, "push");
+  };
+
   const choose = (id: string) => {
     selected.set(id);
     query.set("");
+    writeRoute(category(), id, "push");
   };
   const entry = () => {
     const id = selected();
@@ -629,22 +690,22 @@ export function Gallery(props: { entries: ComponentEntry[] }) {
 
   return (
     <Col testID="gallery-page" style={{ flex: 1, backgroundColor: ui().c.page, height: "100%" }}>
-      <TopBar narrow={narrow} onHome={() => { selected.set(null); category.set("all"); query.set(""); }} />
+      <TopBar narrow={narrow} onHome={() => go("all", null)} />
       <Row style={{ flex: 1, minHeight: 0 }}>
         {!narrow ? (
           <Sidebar
             entries={props.entries}
             category={category()}
             selected={selected()}
-            onCategory={(id) => { category.set(id); selected.set(null); query.set(""); }}
+            onCategory={(id) => go(id, null)}
             onSelect={choose}
           />
         ) : null}
         <Scroll style={{ flex: 1, height: "100%" }} contentOffset={{ x: 0, y: 0 }}>
           <View style={{ paddingHorizontal: narrow ? 16 : 28, paddingBottom: 20, maxWidth: 1320, width: "100%", alignSelf: "center" }}>
-            {narrow ? <NarrowCategories category={category()} onCategory={(id) => { category.set(id); selected.set(null); query.set(""); }} /> : null}
+            {narrow ? <NarrowCategories category={category()} onCategory={(id) => go(id, null)} /> : null}
             {entry() ? (
-              <Detail entry={entry()!} entries={props.entries} onBack={() => selected.set(null)} onSelect={choose} />
+              <Detail entry={entry()!} entries={props.entries} onBack={() => go(category(), null)} onSelect={choose} />
             ) : category() !== "all" ? (
               <Col gap={14} style={{ paddingTop: 24 }}>
                 <Row gap={10}>

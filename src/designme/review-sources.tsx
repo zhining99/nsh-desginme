@@ -665,13 +665,13 @@ export function PermissionGate(props: PermissionGateProps) {
             <Each of={scopes} key={(s) => s.key}>
               {(scope) => {
                 const s = scope();
-                const on = picked().includes(s.key);
+                const on = () => picked().includes(s.key);
                 return (
                   <Row
                     gap={12}
                     onPress={() => toggle(s.key)}
                     role="checkbox"
-                    accessibilityState={{ checked: on }}
+                    accessibilityState={{ checked: on() }}
                     style={{
                       height: 42,
                       paddingHorizontal: 8,
@@ -683,7 +683,7 @@ export function PermissionGate(props: PermissionGateProps) {
                     }}
                     hoverStyle={{ backgroundColor: ui().c.row }}
                   >
-                    <Checkbox checked={on} onChange={() => toggle(s.key)} style={{ width: 18, height: 18, pointerEvents: "none" }} />
+                    <Checkbox checked={on()} onChange={() => toggle(s.key)} style={{ width: 18, height: 18, pointerEvents: "none" }} />
                     <Col gap={0} style={{ flex: 1, minWidth: 0 }}>
                       <T size={13.5}>{s.label}</T>
                       <T size={11.5} tone="muted" numberOfLines={1}>{s.detail}</T>
@@ -790,12 +790,12 @@ export function PermissionGate(props: PermissionGateProps) {
           <Each of={durations} key={(d) => d.value}>
             {(option) => {
               const d = option();
-              const on = duration() === d.value;
+              const on = () => duration() === d.value;
               return (
                 <Row
                   role="menuitemradio"
                   focusable
-                  accessibilityState={{ checked: on }}
+                  accessibilityState={{ checked: on() }}
                   onPress={() => setDuration(d.value)}
                   gap={8}
                   style={{
@@ -813,7 +813,7 @@ export function PermissionGate(props: PermissionGateProps) {
                     <T size={12.5}>{d.value}</T>
                     <T size={10.5} tone="muted">{d.detail}</T>
                   </Col>
-                  {on ? <Icon name="check" size={12} tone="accentFg" /> : null}
+                  {on() ? <Icon name="check" size={12} tone="accentFg" /> : null}
                 </Row>
               );
             }}
@@ -972,14 +972,14 @@ export function DecisionPrompt(props: DecisionPromptProps) {
         <Reveal>
         <Col gap={8}>
           {questions.map((question, i) => {
-            const answer = answers()[i];
+            const answer = () => answers()[i];
             return (
               <Row gap={8}>
                 <T size={12} tone="muted" style={{ width: 74 }}>{question.label}</T>
                 <T size={12.5} weight={500} style={{ flex: 1 }}>
-                  {answer === null ? "Agent decides" : question.options[answer]?.label}
+                  {answer() === null ? "Agent decides" : question.options[answer()!]?.label}
                 </T>
-                {answer === null ? null : <Icon name="check" size={11} tone="ok" />}
+                {answer() === null ? null : <Icon name="check" size={11} tone="ok" />}
               </Row>
             );
           })}
@@ -995,12 +995,12 @@ export function DecisionPrompt(props: DecisionPromptProps) {
                   <Each of={q().options} key={(o) => o.label}>
               {(option, i) => {
                 const o = option();
-                const on = sel() === i();
+                const on = () => sel() === i();
                 return (
                   <Row
                     role="radio"
                     focusable
-                    accessibilityState={{ checked: on }}
+                    accessibilityState={{ checked: on() }}
                     onPress={() => choose(i())}
                     gap={10}
                     style={{
@@ -1009,7 +1009,7 @@ export function DecisionPrompt(props: DecisionPromptProps) {
                       paddingVertical: 6,
                       borderRadius: ui().r.inner,
                       backgroundColor: ui().c.surface,
-                      boxShadow: `inset 0 0 0 1px ${on ? ui().c.lineStrong : ui().c.fieldLine}`,
+                      boxShadow: `inset 0 0 0 1px ${on() ? ui().c.lineStrong : ui().c.fieldLine}`,
                       cursor: "pointer",
                       transitionProperty: "background-color, box-shadow",
                       transitionDuration: ui().motion.fast,
@@ -1022,7 +1022,7 @@ export function DecisionPrompt(props: DecisionPromptProps) {
                         width: 20,
                         height: 20,
                         borderRadius: 5,
-                        backgroundColor: on ? ui().c.accent : ui().c.chip,
+                        backgroundColor: on() ? ui().c.accent : ui().c.chip,
                         alignItems: "center",
                         justifyContent: "center",
                         flexShrink: 0,
@@ -1031,9 +1031,9 @@ export function DecisionPrompt(props: DecisionPromptProps) {
                         transitionTimingFunction: ui().motion.ease,
                       }}
                     >
-                      <T size={10.5} mono weight={500} color={on ? ui().c.onAccent : ui().c.fg2} style={{ lineHeight: 20 }}>{i() + 1}</T>
+                      <T size={10.5} mono weight={500} color={on() ? ui().c.onAccent : ui().c.fg2} style={{ lineHeight: 20 }}>{i() + 1}</T>
                     </View>
-                    <T size={13.5} tone={on ? "fg" : "fg2"} style={{ flex: 1 }}>{o.label}</T>
+                    <T size={13.5} tone={on() ? "fg" : "fg2"} style={{ flex: 1 }}>{o.label}</T>
                     {o.recommended ? <Tag tone="ok">Recommended</Tag> : null}
                     {o.detail ? <T size={11} tone="muted">{o.detail}</T> : null}
                   </Row>
@@ -1154,8 +1154,8 @@ export function ActionCards(props: ActionCardsProps) {
         <Each of={actions()} key={(card) => card.id}>
           {(card) => {
             const c = card();
-            const busy = active() === c.id;
-            const done = finished() === c.id;
+            const busy = () => active() === c.id;
+            const done = () => finished() === c.id;
             return (
               <Panel
                 pad={11}
@@ -1202,17 +1202,17 @@ export function ActionCards(props: ActionCardsProps) {
                       flexDirection: "row",
                       alignItems: "center",
                       gap: 4,
-                      backgroundColor: done ? ui().c.okBg : ui().c.surface,
-                      boxShadow: done ? undefined : `inset 0 0 0 1px ${ui().c.line}`,
+                      backgroundColor: done() ? ui().c.okBg : ui().c.surface,
+                      boxShadow: done() ? undefined : `inset 0 0 0 1px ${ui().c.line}`,
                       transitionProperty: "background-color",
                       transitionDuration: ui().motion.fast,
                       transitionTimingFunction: ui().motion.ease,
                     }}
                   >
-                    {busy ? <Spinner size={10} /> : done ? <Icon name="check" size={11} tone="ok" /> : null}
-                    {busy ? (
+                    {busy() ? <Spinner size={10} /> : done() ? <Icon name="check" size={11} tone="ok" /> : null}
+                    {busy() ? (
                       <T size={11.5} weight={500} tone="fg2" numberOfLines={1}>Working…</T>
-                    ) : done ? (
+                    ) : done() ? (
                       <T size={11.5} weight={500} tone="ok" numberOfLines={1}>{c.done}</T>
                     ) : (
                       <T size={11.5} weight={500} tone="fg2" numberOfLines={1}>{c.action}</T>
@@ -1431,9 +1431,30 @@ export function InlineTextDiff(props: InlineTextDiffProps) {
             <Each of={changes} key={(c) => c.id}>
               {(change) => {
                 const c = change();
-                const d = decisions()[c.id];
-                if (d === "accepted") {
-                  return (
+                const d = () => decisions()[c.id];
+                return (
+                  <If
+                    when={d() === "accepted"}
+                    else={
+                      <If
+                        when={d() === "rejected"}
+                        else={
+                          <Col gap={0}>
+                            {line(c.from, "from", true, c)}
+                            {line(c.to, "to", true, c)}
+                          </Col>
+                        }
+                      >
+                        <Reveal>
+                          <Row style={{ minHeight: 20, paddingHorizontal: 8 }}>
+                            <T size={10} mono tone="faint" style={{ width: 22, lineHeight: 20, textAlign: "right" }}>{c.fromNo}</T>
+                            <T size={11.5} mono tone="muted" style={{ paddingLeft: 16, lineHeight: 20, textDecorationLine: "line-through" }}>{c.from.map((p) => p.text)}</T>
+                            <Icon name="x" size={11} tone="muted" style={{ marginLeft: 6 }} />
+                          </Row>
+                        </Reveal>
+                      </If>
+                    }
+                  >
                     <Reveal>
                       <Row style={{ minHeight: 20, paddingHorizontal: 8 }}>
                         <T size={10} mono tone="faint" style={{ width: 22, lineHeight: 20, textAlign: "right" }}>{c.toNo}</T>
@@ -1441,24 +1462,7 @@ export function InlineTextDiff(props: InlineTextDiffProps) {
                         <Icon name="check" size={11} tone="ok" style={{ marginLeft: 6 }} />
                       </Row>
                     </Reveal>
-                  );
-                }
-                if (d === "rejected") {
-                  return (
-                    <Reveal>
-                      <Row style={{ minHeight: 20, paddingHorizontal: 8 }}>
-                        <T size={10} mono tone="faint" style={{ width: 22, lineHeight: 20, textAlign: "right" }}>{c.fromNo}</T>
-                        <T size={11.5} mono tone="muted" style={{ paddingLeft: 16, lineHeight: 20, textDecorationLine: "line-through" }}>{c.from.map((p) => p.text)}</T>
-                        <Icon name="x" size={11} tone="muted" style={{ marginLeft: 6 }} />
-                      </Row>
-                    </Reveal>
-                  );
-                }
-                return (
-                  <Col gap={0}>
-                    {line(c.from, "from", true, c)}
-                    {line(c.to, "to", true, c)}
-                  </Col>
+                  </If>
                 );
               }}
             </Each>
@@ -1685,20 +1689,20 @@ export function TerminalStream(props: TerminalStreamProps) {
           {(entry, i) => {
             const item = entry();
             const l = item.line;
-            const active = running() && item.index === shown() - 1;
+            const active = () => running() && item.index === shown() - 1;
             const mono = { fontFamily: ui().mono, fontSize: 11.5, lineHeight: 19 };
             return (
               <Reveal delay={staggerDelay(i())}>
                 {l.tone === "cmd" ? (
                   <Row gap={7} style={{ minHeight: 19 }}>
                     <T size={11.5} mono weight={500} color={TERM.green} style={{ lineHeight: 19 }}>$</T>
-                    {active ? (
+                    {active() ? (
                       <Shimmer style={[mono, { fontWeight: 500 }]}>{l.text.slice(2)}</Shimmer>
                     ) : (
                       <T size={11.5} mono weight={500} color={TERM.fg} style={{ lineHeight: 19 }}>{l.text.slice(2)}</T>
                     )}
                   </Row>
-                ) : active ? (
+                ) : active() ? (
                   <Shimmer style={mono}>{l.text}</Shimmer>
                 ) : (
                   <T size={11.5} mono color={lineColor(l.tone)} style={{ lineHeight: 19 }}>{l.text}</T>
@@ -2104,7 +2108,7 @@ export function SourceStack(props: SourceStackProps) {
         <Each of={sources().slice(0, 3)} key={(s) => s.title}>
           {(source, i) => {
             const s = source();
-            const on = selected() === i();
+            const on = () => selected() === i();
             return (
               <View
                 role="button"
@@ -2120,8 +2124,8 @@ export function SourceStack(props: SourceStackProps) {
                   padding: 9,
                   borderRadius: ui().r.card,
                   backgroundColor: ui().c.surface,
-                  boxShadow: on && fanned() ? `inset 0 0 0 1.5px ${ui().c.accentMark}, ${ui().shadow.card}` : ui().shadow.card,
-                  zIndex: on ? 6 : 4 - i(),
+                  boxShadow: on() && fanned() ? `inset 0 0 0 1.5px ${ui().c.accentMark}, ${ui().shadow.card}` : ui().shadow.card,
+                  zIndex: on() ? 6 : 4 - i(),
                   cursor: "pointer",
                   transform: fanned()
                     ? [{ translateX: i() * 136 }, { rotate: 0 }]

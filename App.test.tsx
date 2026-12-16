@@ -22,7 +22,7 @@ test("folding a delegation branch removes its rows from layout", async () => {
   expect(app.texts()).toContain("Web search");
   await app.press("label:Fold Research");
   await app.waitFor("label:Open Research");
-  expect(app.texts()).not.toContain("Web search");
+  await app.waitUntil(() => !app.texts().includes("Web search"));
   expect(app.texts()).toContain("Orchestrator");
 });
 
@@ -51,4 +51,24 @@ test("copy feedback does not wait on the clipboard", async () => {
   await app.press("label:Copy code");
   await app.waitFor("label:Copied");
   expect(app.texts()).toContain("Copied");
+});
+
+test("reasoning trail keeps the picked view across rapid tab switches", async () => {
+  const app = await open("./App.tsx", { width: 1280, height: 900 });
+  await app.press("label:Reasoning trail");
+  await app.press("Edits");
+  await app.press("Notes");
+  await app.press("Sources");
+  await app.press("Edits");
+  expect(app.texts()).toContain("PricingCard.tsx");
+});
+
+test("thinking states settles on the last rapid tab switch", async () => {
+  const app = await open("./App.tsx", { width: 1280, height: 900 });
+  await app.press("label:Thinking states");
+  await app.press("Morph");
+  await app.press("Stream");
+  await app.press("Matrix");
+  await app.press("Stack");
+  expect(app.accessibility("label:Stack")?.selected).toBe(true);
 });

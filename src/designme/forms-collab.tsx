@@ -1369,7 +1369,8 @@ export function Comments(props: CommentsProps = {}) {
             </Col>
           </View>
 
-          <Fold open={!resolved()} style={{ pointerEvents: resolved() ? "none" : "auto" }}>
+          <View style={{ display: "grid", width: "100%" }}>
+          <Fold open={!resolved()} style={{ gridColumn: 1, gridRow: 1, pointerEvents: resolved() ? "none" : "auto" }}>
             <Row gap={8} style={{ paddingTop: 12, borderTopWidth: 1, borderColor: ui().c.line }}>
               <Field
                 value={draft()}
@@ -1406,7 +1407,7 @@ export function Comments(props: CommentsProps = {}) {
             </Row>
           </Fold>
 
-          <Fold open={resolved()} style={{ pointerEvents: resolved() ? "auto" : "none" }}>
+          <Fold open={resolved()} style={{ gridColumn: 1, gridRow: 1, pointerEvents: resolved() ? "auto" : "none" }}>
             <Row gap={8} style={{ paddingTop: 12, borderTopWidth: 1, borderColor: ui().c.line }}>
               <Icon name="ok" size={13} color={ui().c.okMark} />
               <T size={12} tone="fg2" style={{ flex: 1 }}>Resolved by {props.resolvedBy ?? user.name}</T>
@@ -1415,6 +1416,7 @@ export function Comments(props: CommentsProps = {}) {
               </View>
             </Row>
           </Fold>
+          </View>
         </Col>
       </Panel>
     </Reveal>
@@ -1558,6 +1560,7 @@ export function Notifications(props: NotificationsProps) {
             onPress={markAll}
             style={{ height: 26, paddingHorizontal: 8, justifyContent: "center", borderRadius: ui().r.sm, cursor: "pointer" }}
             hoverStyle={{ backgroundColor: ui().c.row }}
+            focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
           >
             <T size={12} weight={500} tone={unread() ? "accentFg" : "muted"}>{props.markAllLabel ?? "Mark all read"}</T>
           </View>
@@ -1573,6 +1576,7 @@ export function Notifications(props: NotificationsProps) {
                 onPress={() => pickFilter(item().value)}
                 style={{ height: 34, paddingHorizontal: 10, justifyContent: "center", position: "relative", cursor: "pointer" }}
                 hoverStyle={{ backgroundColor: ui().c.wash }}
+                focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: -2 }}
               >
                 <T size={12.5} tone={filter() === item().value ? "fg" : "muted"}>{item().label}</T>
                 {filter() === item().value ? (
@@ -1605,6 +1609,7 @@ export function Notifications(props: NotificationsProps) {
                     accessibilityLabel={`${item().subject} ${item().rest}`}
                     onPress={() => setRead(item().id, true)}
                     style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "row", alignItems: "center", gap: 10, cursor: "pointer" }}
+                    focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: -2 }}
                   >
                     {item().avatar ? (
                       <Avatar initials={item().avatar!.initials} size={30} color={item().avatar!.color} />
@@ -1885,7 +1890,8 @@ export function ProfileMenu(props: ProfileMenuProps = {}) {
         <If when={open() && signedIn()}>
           <Popover top={72} right={0} width={264} style={{ padding: 6 }}>
             <Reveal style={{ width: "100%" }}>
-              <Fold open={view() === "keys"} style={{ pointerEvents: view() === "keys" ? "auto" : "none" }}>
+              <View style={{ display: "grid", width: "100%" }}>
+              <Fold open={view() === "keys"} style={{ gridColumn: 1, gridRow: 1, pointerEvents: view() === "keys" ? "auto" : "none" }}>
                 <Col gap={0}>
                   <Row gap={6} style={{ padding: 8, height: 36 }}>
                     <IconButton icon="x" size={24} label="Close shortcuts" onPress={() => view.set("menu")} />
@@ -1910,7 +1916,7 @@ export function ProfileMenu(props: ProfileMenuProps = {}) {
                 </Col>
               </Fold>
 
-              <Fold open={view() === "menu"} style={{ pointerEvents: view() === "menu" ? "auto" : "none" }}>
+              <Fold open={view() === "menu"} style={{ gridColumn: 1, gridRow: 1, pointerEvents: view() === "menu" ? "auto" : "none" }}>
                 <Col gap={0}>
                   <Row gap={10} style={{ paddingHorizontal: 8, paddingTop: 8, paddingBottom: 6 }}>
                     <Avatar initials={initials} size={32} color={user.color ?? "l"} />
@@ -1986,6 +1992,7 @@ export function ProfileMenu(props: ProfileMenuProps = {}) {
                   <GlideRow icon="logout" label={props.signOutLabel ?? "Sign out"} onPress={signOut} />
                 </Col>
               </Fold>
+              </View>
             </Reveal>
           </Popover>
         </If>

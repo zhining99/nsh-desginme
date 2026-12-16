@@ -1,4 +1,4 @@
-import { View, effect, signal, reduceMotion, type JSX } from "nsh";
+import { View, computed, effect, signal, reduceMotion, type JSX } from "nsh";
 import {
   Avatar,
   Chip,
@@ -402,17 +402,17 @@ export function ReasoningTrail(props: ReasoningTrailProps = {}) {
   const lastView = Math.max(0, views.length - 1);
   const view = signal(clamp(props.defaultView ?? 0, 0, lastView));
   const open = signal(props.defaultOpen ?? true);
-  const threshold = plan.length + 1;
-  const cycle = threshold + 3;
-  const phase = signal(threshold);
+  const threshold = plan.length;
+  const phase = signal(props.autoPlay === false ? threshold : 0);
   effect(() => {
     if (props.autoPlay === false) return;
     if (reduceMotion()) {
       phase.set(threshold);
       return;
     }
-    const id = setInterval(() => phase.update((n) => (n + 1) % cycle), 1800);
-    return () => clearInterval(id);
+    if (phase() >= threshold) return;
+    const id = setTimeout(() => phase.update((n) => Math.min(threshold, n + 1)), 1200);
+    return () => clearTimeout(id);
   });
   const filled = () => clamp(phase(), 0, plan.length);
   const done = () => phase() >= threshold;
@@ -470,13 +470,13 @@ export function ReasoningTrail(props: ReasoningTrailProps = {}) {
                 </Each>
               ) : null}
               {view() === 1 ? (
-                filled() < 2 && !done() ? <T size={12.5} tone="muted">No notes yet</T>
-                  : <Each of={notes.slice(0, Math.max(1, filled() - 1))}>
+                notes.length === 0 ? <T size={12.5} tone="muted">No notes yet</T>
+                  : <Each of={notes}>
                     {(note, i) => <Reveal delay={staggerDelay(i())}><Row gap={8} ><View style={{ width: 14, alignItems: "center" }}><View style={{ width: 4, height: 4, borderRadius: 999, backgroundColor: ui().c.faint }} /></View><T size={12.5} tone="fg2" style={{ flex: 1 }}>{note()}</T></Row></Reveal>}
                   </Each>
               ) : null}
               {view() === 2 ? (
-                filled() < 3 && !done() ? <T size={12.5} tone="muted">No sources yet</T>
+                sources.length === 0 ? <T size={12.5} tone="muted">No sources yet</T>
                   : <Row gap={6} wrap>
                     <Each of={sources}>
                       {(source) => (
@@ -488,7 +488,7 @@ export function ReasoningTrail(props: ReasoningTrailProps = {}) {
                   </Row>
               ) : null}
               {view() === 3 ? (
-                filled() < 4 && !done() ? <T size={12.5} tone="muted">No edits yet</T>
+                edits.length === 0 ? <T size={12.5} tone="muted">No edits yet</T>
                   : <Each of={edits}>
                     {(edit, i) => (
                       <Reveal delay={staggerDelay(i())}>
@@ -1505,6 +1505,130 @@ export interface DelegationTreeProps {
   onCollapsedChange?: (ids: string[]) => void;
 }
 
+function DelegationClock(props: {
+  elapsed: () => number;
+  total: number;
+  formatCost: (dollars: number) => string;
+}) {
+  return (
+    <T size={11.5} tone="muted" style={{ fontVariant: ["tabular-nums"] }}>
+      {props.formatCost(props.total)} total · {clock(props.elapsed())}
+    </T>
+  );
+}
+
+function DelegationSummary(props: {
+  nodes: DelegationNode[];
+  root: DelegationNode;
+  selected: () => string | null;
+  formatCost: (dollars: number) => string;
+  formatTokens: (tokens: number) => string;
+}) {
+  const chosen = () => props.nodes.find((n) => n.id === props.selected()) ?? props.root;
+  const kids = () => childrenOf(props.nodes, chosen().id);
+  return (
+    <T size={11} tone="muted">
+      {chosen().name} · own {props.formatCost(chosen().cost)}{kids().length ? ` · ${kids().length} ${kids().length === 1 ? "step" : "steps"} ${props.formatCost(branchCost(props.nodes, chosen().id) - chosen().cost)}` : ""}
+      {` · ${props.formatTokens(branchTokens(props.nodes, chosen().id))} tokens`}
+    </T>
+  );
+}
+
+function DelegationBranch(props: {
+  node: DelegationNode;
+  nodes: DelegationNode[];
+  level: number;
+  selected: () => string | null;
+  onPick: (node: DelegationNode | null) => void;
+  onToggle: (id: string, open: boolean) => void;
+  collapsedSet: Set<string>;
+  visible: () => DelegationNode[];
+  formatCost: (dollars: number) => string;
+  initiallyOpen: boolean;
+}) {
+  const open = signal(props.initiallyOpen);
+  const isSelected = computed(() => props.selected() === props.node.id);
+  const kids = childrenOf(props.nodes, props.node.id);
+  const shut = () => !open();
+  const toggle = () => {
+    const next = !open();
+    open.set(next);
+    props.onToggle(props.node.id, next);
+  };
+  return (
+    <Col gap={2}>
+      <Row
+        gap={8}
+        role="treeitem"
+        focusable
+        accessibilityState={{ expanded: kids.length ? !shut() : undefined, selected: isSelected() }}
+        accessibilityLabel={`${props.node.name}, ${props.node.status}, ${props.node.task}, ${props.formatCost(branchCost(props.nodes, props.node.id))}`}
+        onPress={() => props.onPick(props.node)}
+        onKeyDown={(e) => {
+          if (e.repeat) return;
+          const visible = props.visible();
+          const i = visible.findIndex((n) => n.id === props.node.id);
+          if (e.key === "ArrowRight" && kids.length && shut()) {
+            toggle();
+            props.onPick(props.node);
+          } else if (e.key === "ArrowLeft" && kids.length && !shut()) {
+            toggle();
+            props.onPick(props.node);
+          } else if (e.key === "ArrowDown") {
+            const next = visible[clamp(i + 1, 0, visible.length - 1)];
+            if (next) props.onPick(next);
+          } else if (e.key === "ArrowUp") {
+            const prev = visible[clamp(i - 1, 0, visible.length - 1)];
+            if (prev) props.onPick(prev);
+          }
+        }}
+        hoverStyle={{ backgroundColor: ui().c.row }}
+        focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
+        style={{
+          paddingVertical: 5, paddingLeft: props.level * 16, borderRadius: ui().r.xs,
+          backgroundColor: isSelected() ? ui().c.sel : undefined, cursor: "pointer",
+          transitionProperty: "background-color", transitionDuration: ui().motion.fast,
+        }}
+      >
+        <View style={{ width: 18, alignItems: "center" }}>
+          {kids.length ? <IconButton icon={shut() ? "chev-r" : "chev-d"} size={20} label={shut() ? `Open ${props.node.name}` : `Fold ${props.node.name}`} onPress={toggle} />
+            : props.node.status === "done" ? <Icon name="check" size={12} tone="ok" />
+            : props.node.status === "running" ? <Spinner size={11} />
+            : props.node.status === "waiting" ? <View style={{ width: 8, height: 8, borderRadius: 999, borderWidth: 1.5, borderColor: ui().c.warnMark }} />
+            : props.node.status === "failed" ? <Icon name="x" size={12} tone="bad" />
+            : <View style={{ width: 6, height: 6, borderRadius: 999, borderWidth: 1, borderColor: ui().c.faint }} />}
+        </View>
+        {props.node.icon ? <View style={{ width: 22, height: 22, borderRadius: ui().r.inner, backgroundColor: ui().c.chip, alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Icon name={props.node.icon} size={12} tone="fg2" /></View> : null}
+        <Col gap={1} style={{ flex: 1 }}>
+          <T size={12.5} weight={props.level === 0 ? 500 : 400}>{props.node.name}</T>
+          <T size={11} tone="muted">{props.node.task}</T>
+        </Col>
+        <T size={11.5} tone="muted" style={{ fontVariant: ["tabular-nums"] }}>{props.formatCost(branchCost(props.nodes, props.node.id))}</T>
+      </Row>
+      <Fold open={kids.length > 0 && !shut()}>
+        <Col style={{ paddingLeft: 6, borderLeftWidth: 1, borderColor: ui().c.line }}>
+          <Each of={kids} key={(child) => child.id}>
+            {(child) => (
+              <DelegationBranch
+                node={child()}
+                nodes={props.nodes}
+                level={props.level + 1}
+                selected={props.selected}
+                onPick={props.onPick}
+                onToggle={props.onToggle}
+                collapsedSet={props.collapsedSet}
+                visible={props.visible}
+                formatCost={props.formatCost}
+                initiallyOpen={!props.collapsedSet.has(child().id)}
+              />
+            )}
+          </Each>
+        </Col>
+      </Fold>
+    </Col>
+  );
+}
+
 /** An orchestrator and its agents, with costs rolled up per branch and rows
  * that fold, select and take arrow keys. */
 export function DelegationTree(props: DelegationTreeProps = {}) {
@@ -1515,7 +1639,7 @@ export function DelegationTree(props: DelegationTreeProps = {}) {
     : nodes.some((n) => n.id === "writing")
       ? "writing"
       : nodes.find((n) => n.status === "running")?.id ?? root?.id ?? null;
-  const collapsed = signal<string[]>(props.defaultCollapsed ?? []);
+  const collapsedSet = new Set<string>(props.defaultCollapsed ?? []);
   const selected = signal<string | null>(nodes.some((n) => n.id === initialSelected) ? initialSelected : root?.id ?? null);
   const elapsed = signal(props.initialElapsed ?? 94);
   const formatCost = props.formatCost ?? money;
@@ -1525,78 +1649,25 @@ export function DelegationTree(props: DelegationTreeProps = {}) {
     const id = setInterval(() => elapsed.update((n) => n + 1), 1000);
     return () => clearInterval(id);
   });
-  const total = () => nodes.reduce((n, node) => n + node.cost, 0);
-  const waiting = () => nodes.some((n) => n.status === "waiting");
-  const toggle = (id: string) => {
-    const next = collapsed().includes(id) ? collapsed().filter((item) => item !== id) : [...collapsed(), id];
-    collapsed.set(next);
-    props.onCollapsedChange?.(next);
+  const total = nodes.reduce((n, node) => n + node.cost, 0);
+  const waiting = nodes.some((n) => n.status === "waiting");
+  const onToggle = (id: string, nextOpen: boolean) => {
+    if (nextOpen) collapsedSet.delete(id);
+    else collapsedSet.add(id);
+    props.onCollapsedChange?.([...collapsedSet]);
   };
   const pick = (node: DelegationNode | null) => {
     selected.set(node?.id ?? null);
     props.onSelect?.(node);
   };
-  const row = (node: DelegationNode, level: number): JSX.Element => {
-    const kids = childrenOf(nodes, node.id);
-    const shut = collapsed().includes(node.id);
-    return (
-      <Col gap={2} ><Row
-        gap={8}
-        role="treeitem"
-        focusable
-        accessibilityState={{ expanded: kids.length ? !shut : undefined, selected: selected() === node.id }}
-        accessibilityLabel={`${node.name}, ${node.status}, ${node.task}, ${formatCost(branchCost(nodes, node.id))}`}
-        onPress={() => pick(node)}
-        onKeyDown={(e) => {
-          if (e.repeat) return;
-          const visible = nodes.filter((n) => {
-            for (let p = n.parent; p; p = nodes.find((x) => x.id === p)?.parent ?? null) if (collapsed().includes(p)) return false;
-            return true;
-          });
-          const i = visible.findIndex((n) => n.id === node.id);
-          if (e.key === "ArrowRight" && kids.length && shut) {
-            toggle(node.id);
-            pick(node);
-          } else if (e.key === "ArrowLeft" && kids.length && !shut) {
-            toggle(node.id);
-            pick(node);
-          } else if (e.key === "ArrowDown") {
-            const next = visible[clamp(i + 1, 0, visible.length - 1)];
-            if (next) pick(next);
-          } else if (e.key === "ArrowUp") {
-            const prev = visible[clamp(i - 1, 0, visible.length - 1)];
-            if (prev) pick(prev);
-          }
-        }}
-        hoverStyle={{ backgroundColor: ui().c.row }}
-        focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
-        style={{
-          paddingVertical: 5, paddingLeft: level * 16, borderRadius: ui().r.xs,
-          backgroundColor: selected() === node.id ? ui().c.sel : undefined, cursor: "pointer",
-          transitionProperty: "background-color", transitionDuration: ui().motion.fast,
-        }}
-      >
-        <View style={{ width: 18, alignItems: "center" }}>
-          {kids.length ? <IconButton icon={shut ? "chev-r" : "chev-d"} size={20} label={shut ? `Open ${node.name}` : `Fold ${node.name}`} onPress={() => toggle(node.id)} />
-            : node.status === "done" ? <Icon name="check" size={12} tone="ok" />
-            : node.status === "running" ? <Spinner size={11} />
-            : node.status === "waiting" ? <View style={{ width: 8, height: 8, borderRadius: 999, borderWidth: 1.5, borderColor: ui().c.warnMark }} />
-            : node.status === "failed" ? <Icon name="x" size={12} tone="bad" />
-            : <View style={{ width: 6, height: 6, borderRadius: 999, borderWidth: 1, borderColor: ui().c.faint }} />}
-        </View>
-        {node.icon ? <View style={{ width: 22, height: 22, borderRadius: ui().r.inner, backgroundColor: ui().c.chip, alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Icon name={node.icon} size={12} tone="fg2" /></View> : null}
-        <Col gap={1} style={{ flex: 1 }}>
-          <T size={12.5} weight={level === 0 ? 500 : 400}>{node.name}</T>
-          <T size={11} tone="muted">{node.task}</T>
-        </Col>
-        <T size={11.5} tone="muted" style={{ fontVariant: ["tabular-nums"] }}>{formatCost(branchCost(nodes, node.id))}</T>
-      </Row>
-      <Fold open={kids.length > 0 && !shut}>
-        <Col style={{ paddingLeft: 6, borderLeftWidth: 1, borderColor: ui().c.line }}>
-          <Each of={kids}>{(child) => row(child(), level + 1)}</Each>
-        </Col>
-      </Fold></Col>
-    );
+  const visible = () => {
+    const out: DelegationNode[] = [];
+    const walk = (node: DelegationNode) => {
+      out.push(node);
+      if (!collapsedSet.has(node.id)) childrenOf(nodes, node.id).forEach(walk);
+    };
+    if (root) walk(root);
+    return out;
   };
   if (!root) {
     return (
@@ -1605,28 +1676,29 @@ export function DelegationTree(props: DelegationTreeProps = {}) {
       </Panel>
     );
   }
-  const summary = () => {
-    const chosen = nodes.find((n) => n.id === selected()) ?? root;
-    const kids = childrenOf(nodes, chosen.id);
-    return (
-      <T size={11} tone="muted">
-        {chosen.name} · own {formatCost(chosen.cost)}{kids.length ? ` · ${kids.length} ${kids.length === 1 ? "step" : "steps"} ${formatCost(branchCost(nodes, chosen.id) - chosen.cost)}` : ""}
-        {` · ${formatTokens(branchTokens(nodes, chosen.id))} tokens`}
-      </T>
-    );
-  };
   return (
     <Panel pad={14} style={{ width: "100%", maxWidth: 440 }} role="tree" accessibilityLabel="Agents">
       <Col gap={6}>
         <Row style={{ marginBottom: 6 }}>
           <T size={11} weight={500} tone="muted" caps>{props.title ?? "Delegation"}</T>
           <View style={{ flex: 1 }} />
-          <T size={11.5} tone="muted" style={{ fontVariant: ["tabular-nums"] }}>{formatCost(total())} total · {clock(elapsed())}</T>
+          <DelegationClock elapsed={elapsed} total={total} formatCost={formatCost} />
         </Row>
-        <Row gap={8}><Tag tone={waiting() ? "warn" : "b"}>{props.statusLabel ?? (waiting() ? "Needs you" : "3 running")}</Tag><T size={11.5} tone="muted">{props.handoffLabel ?? "1 hand-off"}</T></Row>
-        {row(root, 0)}
+        <Row gap={8}><Tag tone={waiting ? "warn" : "b"}>{props.statusLabel ?? (waiting ? "Needs you" : "3 running")}</Tag><T size={11.5} tone="muted">{props.handoffLabel ?? "1 hand-off"}</T></Row>
+        <DelegationBranch
+          node={root}
+          nodes={nodes}
+          level={0}
+          selected={selected}
+          onPick={pick}
+          onToggle={onToggle}
+          collapsedSet={collapsedSet}
+          visible={visible}
+          formatCost={formatCost}
+          initiallyOpen={!collapsedSet.has(root.id)}
+        />
         <Divider />
-        {summary()}
+        <DelegationSummary nodes={nodes} root={root} selected={selected} formatCost={formatCost} formatTokens={formatTokens} />
       </Col>
     </Panel>
   );
