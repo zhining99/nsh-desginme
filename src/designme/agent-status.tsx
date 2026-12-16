@@ -348,8 +348,18 @@ const SOURCES: ReasoningSource[] = [
   { title: "checkout.tsx", where: "repo", cite: 3, icon: "code" },
 ];
 const EDITS: ReasoningEdit[] = [
-  { file: "checkout.tsx", detail: "+18 −6", before: "const total = subtotal + tax;", after: "const total = subtotal - discount + tax;" },
-  { file: "PricingCard.tsx", detail: "+4 −2", before: "{format(price)}", after: "{format(price - discount)}" },
+  {
+    file: "checkout.tsx",
+    detail: "+2 −2",
+    removed: ["const tax = subtotal * TAX_RATE;", "const total = subtotal + tax;"],
+    added: ["const discount = annual ? subtotal * DISCOUNT : 0;", "const total = subtotal - discount + (subtotal - discount) * TAX_RATE;"],
+  },
+  {
+    file: "PricingCard.tsx",
+    detail: "+2 −2",
+    removed: ["<span>{format(price)}</span>", "<small>Billed yearly</small>"],
+    added: ["<span>{format(price - discount)}</span>", "<small>Save 10% yearly</small>"],
+  },
 ];
 
 export interface ReasoningPlanStep {
@@ -367,9 +377,10 @@ export interface ReasoningSource {
 
 export interface ReasoningEdit {
   file: string;
-  detail: string;
-  before: string;
-  after: string;
+  /** A short count, like "2 lines". */
+  detail?: string;
+  removed?: string[];
+  added?: string[];
 }
 
 export interface ReasoningTrailProps {
@@ -492,9 +503,38 @@ export function ReasoningTrail(props: ReasoningTrailProps = {}) {
                   : <Each of={edits}>
                     {(edit, i) => (
                       <Reveal delay={staggerDelay(i())}>
-                        <Col gap={3} ><Row gap={6}><Icon name="edit" size={12} tone="fg2" /><T size={12.5} weight={500}>{edit().file}</T><T size={11} tone="muted">{edit().detail}</T></Row>
-                        <T size={11.5} color={ui().c.bad}>{edit().before}</T>
-                        <T size={11.5} color={ui().c.ok}>{edit().after}</T></Col>
+                        <Col gap={3}>
+                          <Row gap={6}>
+                            <Icon name="edit" size={12} tone="fg2" />
+                            <T size={12.5} weight={500}>{edit().file}</T>
+                            <T size={11} tone="muted">{edit().detail}</T>
+                          </Row>
+                          <View testID={`dm-rtr-edit-${i()}`} style={{
+                            backgroundColor: ui().c.chip,
+                            borderRadius: ui().style === "studio" ? ui().r.box : ui().r.inner,
+                            paddingHorizontal: ui().style === "studio" ? 12 : 10,
+                            paddingVertical: 8,
+                            marginTop: 4,
+                            marginBottom: 8,
+                          }}>
+                            <Each of={edit().removed ?? []} key={(line, n) => `x-${n}`}>
+                              {(line, n) => (
+                                <T mono size={12} color={ui().c.del} testID={`rtr-x-${i()}-${n()}`} style={{
+                                  lineHeight: ui().style === "studio" ? 20 : 19.8,
+                                  textDecorationLine: "line-through",
+                                  textDecorationColor: `${ui().c.del}66`,
+                                }}>{line() || "\u00a0"}</T>
+                              )}
+                            </Each>
+                            <Each of={edit().added ?? []} key={(line, n) => `a-${n}`}>
+                              {(line, n) => (
+                                <T mono size={12} color={ui().c.add} testID={`rtr-a-${i()}-${n()}`} style={{
+                                  lineHeight: ui().style === "studio" ? 20 : 19.8,
+                                }}>{line() || "\u00a0"}</T>
+                              )}
+                            </Each>
+                          </View>
+                        </Col>
                       </Reveal>
                     )}
                   </Each>

@@ -1,4 +1,5 @@
 import { expect, open, test } from "nsh/test";
+import { ui } from "./src/theme";
 
 test("the gallery opens on the library", async () => {
   const app = await open("./App.tsx", { width: 1280, height: 900 });
@@ -61,6 +62,36 @@ test("reasoning trail keeps the picked view across rapid tab switches", async ()
   await app.press("Sources");
   await app.press("Edits");
   expect(app.texts()).toContain("PricingCard.tsx");
+});
+
+test("reasoning trail edits render a multiline diff in a chip", async () => {
+  const app = await open("./App.tsx", { width: 1280, height: 900 });
+  await app.press("label:Reasoning trail");
+  await app.press("Edits");
+
+  const lines = [
+    "const tax = subtotal * TAX_RATE;",
+    "const total = subtotal + tax;",
+    "const discount = annual ? subtotal * DISCOUNT : 0;",
+    "const total = subtotal - discount + (subtotal - discount) * TAX_RATE;",
+  ];
+  expect(lines.every((line) => app.texts().includes(line))).toBe(true);
+
+  const rgba = (color: string) => (color.length === 7 ? `${color}ff` : color).toLowerCase();
+  const removed = app.spanStyle("text:const tax = subtotal * TAX_RATE;");
+  const added = app.spanStyle("text:const total = subtotal - discount + (subtotal - discount) * TAX_RATE;");
+  expect(removed?.lineThrough).toBe(true);
+  expect(added?.lineThrough).toBeFalsy();
+  expect(removed?.fontFamily).toContain("JetBrains Mono");
+  expect(added?.fontFamily).toContain("JetBrains Mono");
+  expect(removed?.color).toBe(rgba(ui().c.del));
+  expect(added?.color).toBe(rgba(ui().c.add));
+
+  const diff = app.viewStyle("id:dm-rtr-edit-0");
+  expect(diff?.backgroundColor).toBe(rgba(ui().c.chip));
+  const layout = app.layout("id:dm-rtr-edit-0");
+  expect(layout?.height).toBeGreaterThan(60);
+  expect(layout?.clipped).toBe(false);
 });
 
 test("thinking states settles on the last rapid tab switch", async () => {

@@ -87,7 +87,7 @@ export const agentStatusEntries: ComponentEntry[] = [
   onViewChange={(index) => console.log(index)}
 />`,
     tags: ["plan", "sources", "edits"],
-    stageHeight: 230,
+    stageHeight: 420,
   },
   {
     id: "step-loader",
