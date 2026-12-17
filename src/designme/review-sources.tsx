@@ -1,4 +1,4 @@
-import { Clipboard, View, effect, signal, reduceMotion, untracked, type JSX, type StyleProp, type ViewStyle } from "nsh";
+import { Clipboard, Scroll, View, effect, signal, reduceMotion, untracked, type JSX, type StyleProp, type ViewStyle } from "nsh";
 import {
   Avatar,
   Checkbox,
@@ -1637,6 +1637,8 @@ export function InlineTextDiff(props: InlineTextDiffProps) {
 export interface TermLine { text: string; tone: "cmd" | "out" | "ok" | "dim" | "warn" }
 export type TerminalState = "running" | "stopped" | "passed";
 export interface TerminalStreamProps {
+  /** Forwarded to the terminal's outer view, for layout checks and embedding. */
+  testID?: string;
   cwd?: string;
   lines?: TermLine[];
   initialShown?: number;
@@ -1803,19 +1805,25 @@ export function TerminalStream(props: TerminalStreamProps) {
 
   return (
     <View
+      testID={props.testID}
       style={{
         width: "100%",
-        maxWidth: 430,
+        minWidth: 0,
+        alignSelf: "stretch",
+        flexShrink: 1,
         borderRadius: ui().r.card,
+        borderWidth: 1,
+        borderColor: ui().c.line,
         backgroundColor: TERM.bg,
         overflow: "hidden",
-        boxShadow: ui().style === "blueprint" ? "0 0 0 1px rgba(0,0,0,0.5)" : ui().shadow.lift,
+        boxShadow: ui().style === "blueprint" ? undefined : ui().shadow.lift,
       }}
     >
       <Row
         gap={8}
+        wrap
         style={{
-          height: 44,
+          minHeight: 44,
           paddingHorizontal: 14,
           backgroundColor: TERM.head,
           borderBottomWidth: 1,
@@ -1847,7 +1855,7 @@ export function TerminalStream(props: TerminalStreamProps) {
         )}
       </Row>
 
-      <View style={{ paddingVertical: 8, paddingHorizontal: 14, minHeight: 168 }}>
+      <Scroll testID="terminal-body" style={{ width: "100%", minWidth: 0, maxHeight: 260, paddingVertical: 8, paddingHorizontal: 14, flexShrink: 1 }}>
         <Each of={visible()} key={(entry) => entry.index}>
           {(entry, i) => {
             const item = entry();
@@ -1857,18 +1865,18 @@ export function TerminalStream(props: TerminalStreamProps) {
             return (
               <Reveal delay={staggerDelay(i())}>
                 {l.tone === "cmd" ? (
-                  <Row gap={7} style={{ minHeight: 19 }}>
-                    <T size={11.5} mono weight={500} color={TERM.green} style={{ lineHeight: 19 }}>$</T>
+                  <Row gap={7} wrap style={{ minHeight: 19, alignItems: "flex-start" }}>
+                    <T size={11.5} mono weight={500} color={TERM.green} style={{ lineHeight: 19, flexShrink: 0 }}>$</T>
                     {active() ? (
-                      <Shimmer style={[mono, { fontWeight: 500 }]}>{l.text.slice(2)}</Shimmer>
+                      <Shimmer style={[mono, { fontWeight: 500, flex: 1, minWidth: 0 }]}>{l.text.slice(2)}</Shimmer>
                     ) : (
-                      <T size={11.5} mono weight={500} color={TERM.fg} style={{ lineHeight: 19 }}>{l.text.slice(2)}</T>
+                      <T size={11.5} mono weight={500} color={TERM.fg} style={{ lineHeight: 19, flex: 1, minWidth: 0 }}>{l.text.slice(2)}</T>
                     )}
                   </Row>
                 ) : active() ? (
-                  <Shimmer style={mono}>{l.text}</Shimmer>
+                  <Shimmer style={[mono, { flexShrink: 1 }]}>{l.text}</Shimmer>
                 ) : (
-                  <T size={11.5} mono color={lineColor(l.tone)} style={{ lineHeight: 19 }}>{l.text}</T>
+                  <T size={11.5} mono color={lineColor(l.tone)} style={{ lineHeight: 19, flexShrink: 1 }}>{l.text}</T>
                 )}
               </Reveal>
             );
@@ -1889,12 +1897,13 @@ export function TerminalStream(props: TerminalStreamProps) {
             }}
           />
         </Row>
-      </View>
+      </Scroll>
 
       <Row
         gap={7}
+        wrap
         style={{
-          height: 34,
+          minHeight: 34,
           paddingHorizontal: 14,
           backgroundColor: "rgba(255,255,255,0.035)",
           borderTopWidth: 1,
