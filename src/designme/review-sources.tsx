@@ -23,7 +23,7 @@ import {
   type IconName,
   type Tone,
 } from "../primitives";
-import { ui } from "../theme";
+import { modeSignal, ui } from "../theme";
 
 /* ================================================================ shared bits */
 
@@ -1670,7 +1670,7 @@ const TERM_LINES: TermLine[] = [
   { text: "✓ 2 files changed, ready to commit", tone: "ok" },
 ];
 
-const TERM = {
+const TERM_DARK = {
   bg: "#151515",
   head: "#1b1b1b",
   line: "rgba(255,255,255,0.09)",
@@ -1681,7 +1681,31 @@ const TERM = {
   green: "#5ed48b",
   red: "#ff8a80",
   yellow: "#ffd479",
+  control: "rgba(255,255,255,0.07)",
+  controlHover: "rgba(255,255,255,0.14)",
+  foot: "rgba(255,255,255,0.035)",
 };
+
+/** Terminal ink follows the app theme: a light panel in light mode, dark in dark mode. */
+function term() {
+  if (modeSignal() === "dark") return TERM_DARK;
+  const c = ui().c;
+  return {
+    bg: c.strip,
+    head: c.chip,
+    line: c.line,
+    fg: c.fg,
+    dim: c.fg2,
+    faint: c.muted,
+    blue: c.accentFg,
+    green: c.ok,
+    red: c.bad,
+    yellow: c.warn,
+    control: c.soft,
+    controlHover: c.softH,
+    foot: c.wash,
+  };
+}
 
 function TermControl(props: { icon: IconName; label: string; onPress: () => void }) {
   return (
@@ -1694,17 +1718,17 @@ function TermControl(props: { icon: IconName; label: string; onPress: () => void
         height: 26,
         paddingHorizontal: 8,
         borderRadius: ui().r.pill,
-        backgroundColor: "rgba(255,255,255,0.07)",
+        backgroundColor: term().control,
         cursor: "pointer",
         transitionProperty: "background-color, opacity",
         transitionDuration: ui().motion.fast,
         transitionTimingFunction: ui().motion.ease,
       }}
-      hoverStyle={{ backgroundColor: "rgba(255,255,255,0.14)" }}
+      hoverStyle={{ backgroundColor: term().controlHover }}
       activeStyle={{ opacity: 0.7 }}
     >
-      <Icon name={props.icon} size={11} color={TERM.fg} />
-      <T size={11.5} color={TERM.fg}>{props.label}</T>
+      <Icon name={props.icon} size={11} color={term().fg} />
+      <T size={11.5} color={term().fg}>{props.label}</T>
     </Row>
   );
 }
@@ -1801,7 +1825,7 @@ export function TerminalStream(props: TerminalStreamProps) {
       .slice(-7);
 
   const lineColor = (tone: TermLine["tone"]) =>
-    tone === "cmd" ? TERM.fg : tone === "ok" ? TERM.green : tone === "warn" ? TERM.yellow : tone === "dim" ? TERM.faint : TERM.dim;
+    tone === "cmd" ? term().fg : tone === "ok" ? term().green : tone === "warn" ? term().yellow : tone === "dim" ? term().faint : term().dim;
 
   return (
     <View
@@ -1814,7 +1838,7 @@ export function TerminalStream(props: TerminalStreamProps) {
         borderRadius: ui().r.card,
         borderWidth: 1,
         borderColor: ui().c.line,
-        backgroundColor: TERM.bg,
+        backgroundColor: term().bg,
         overflow: "hidden",
         boxShadow: ui().style === "blueprint" ? undefined : ui().shadow.lift,
       }}
@@ -1825,21 +1849,21 @@ export function TerminalStream(props: TerminalStreamProps) {
         style={{
           minHeight: 44,
           paddingHorizontal: 14,
-          backgroundColor: TERM.head,
+          backgroundColor: term().head,
           borderBottomWidth: 1,
-          borderColor: TERM.line,
+          borderColor: term().line,
         }}
       >
-        <Icon name="term" size={14} color={TERM.dim} />
-        <T size={11.5} mono color={TERM.dim} numberOfLines={1} style={{ flexShrink: 1 }}>{props.cwd ?? "~/acme/web"}</T>
+        <Icon name="term" size={14} color={term().dim} />
+        <T size={11.5} mono color={term().dim} numberOfLines={1} style={{ flexShrink: 1 }}>{props.cwd ?? "~/acme/web"}</T>
         <Row gap={5} style={{ flexShrink: 0 }}>
-          {currentState() === "running" ? <Spinner size={9} color={TERM.green} /> : currentState() === "stopped" ? <Icon name="stop" size={11} color={TERM.red} /> : <Icon name="check" size={11} color={TERM.green} />}
+          {currentState() === "running" ? <Spinner size={9} color={term().green} /> : currentState() === "stopped" ? <Icon name="stop" size={11} color={term().red} /> : <Icon name="check" size={11} color={term().green} />}
           {currentState() === "running" ? (
-            <T size={11} mono color={TERM.green}>Running · {clock(elapsed())}</T>
+            <T size={11} mono color={term().green}>Running · {clock(elapsed())}</T>
           ) : currentState() === "stopped" ? (
-            <T size={11} mono color={TERM.red}>Stopped</T>
+            <T size={11} mono color={term().red}>Stopped</T>
           ) : (
-            <T size={11} mono color={TERM.green}>Passed · {props.passedLabel ?? "6.1s"}</T>
+            <T size={11} mono color={term().green}>Passed · {props.passedLabel ?? "6.1s"}</T>
           )}
         </Row>
         <View style={{ flex: 1 }} />
@@ -1865,11 +1889,11 @@ export function TerminalStream(props: TerminalStreamProps) {
               <Reveal delay={staggerDelay(i())}>
                 {l.tone === "cmd" ? (
                   <Row gap={7} wrap style={{ minHeight: 19, alignItems: "flex-start" }}>
-                    <T size={11.5} mono weight={500} color={TERM.green} style={{ lineHeight: 19, flexShrink: 0 }}>$</T>
-                    <T size={11.5} mono weight={500} color={TERM.fg} style={{ lineHeight: 19, flex: 1, minWidth: 0 }}>{l.text.slice(2)}</T>
+                    <T size={11.5} mono weight={500} color={term().green} style={{ lineHeight: 19, flexShrink: 0 }}>$</T>
+                    <T size={11.5} mono weight={500} color={term().fg} style={{ lineHeight: 19, flex: 1, minWidth: 0 }}>{l.text.slice(2)}</T>
                   </Row>
                 ) : active() ? (
-                  <T size={11.5} mono color={TERM.dim} style={{ lineHeight: 19, flexShrink: 1 }}>{l.text}</T>
+                  <T size={11.5} mono color={term().dim} style={{ lineHeight: 19, flexShrink: 1 }}>{l.text}</T>
                 ) : (
                   <T size={11.5} mono color={lineColor(l.tone)} style={{ lineHeight: 19, flexShrink: 1 }}>{l.text}</T>
                 )}
@@ -1878,12 +1902,12 @@ export function TerminalStream(props: TerminalStreamProps) {
           }}
         </Each>
         <Row gap={6} style={{ minHeight: 19, alignItems: "center" }}>
-          <T size={11.5} mono color={TERM.green} style={{ lineHeight: 19 }}>$</T>
+          <T size={11.5} mono color={term().green} style={{ lineHeight: 19 }}>$</T>
           <View
             style={{
               width: 7,
               height: 13,
-              backgroundColor: currentState() === "running" ? TERM.green : TERM.faint,
+              backgroundColor: currentState() === "running" ? term().green : term().faint,
               opacity: 1,
               animationName: currentState() === "running" && !reduceMotion() ? "pulse" : "none",
               animationDuration: 1000,
@@ -1900,24 +1924,24 @@ export function TerminalStream(props: TerminalStreamProps) {
         style={{
           minHeight: 34,
           paddingHorizontal: 14,
-          backgroundColor: "rgba(255,255,255,0.035)",
+          backgroundColor: term().foot,
           borderTopWidth: 1,
-          borderColor: TERM.line,
+          borderColor: term().line,
         }}
       >
-        <Icon name={currentState() === "passed" ? "ok" : currentState() === "stopped" ? "stop" : "wave"} size={12} color={currentState() === "passed" ? TERM.green : currentState() === "stopped" ? TERM.red : TERM.dim} />
+        <Icon name={currentState() === "passed" ? "ok" : currentState() === "stopped" ? "stop" : "wave"} size={12} color={currentState() === "passed" ? term().green : currentState() === "stopped" ? term().red : term().dim} />
         {currentState() === "running" ? (
-          <T size={11} mono color={TERM.dim} accessibilityLiveRegion="polite">Streaming {visibleCount()} of {lines().length} lines</T>
+          <T size={11} mono color={term().dim} accessibilityLiveRegion="polite">Streaming {visibleCount()} of {lines().length} lines</T>
         ) : currentState() === "stopped" ? (
-          <T size={11} mono color={TERM.dim} accessibilityLiveRegion="polite">Stopped after {commandsRun()} {commandsRun() === 1 ? "command" : "commands"}</T>
+          <T size={11} mono color={term().dim} accessibilityLiveRegion="polite">Stopped after {commandsRun()} {commandsRun() === 1 ? "command" : "commands"}</T>
         ) : (
-          <T size={11} mono color={TERM.dim} accessibilityLiveRegion="polite">Ran {commandsRun()} {commandsRun() === 1 ? "command" : "commands"} in {props.passedLabel ?? "6.1s"}</T>
+          <T size={11} mono color={term().dim} accessibilityLiveRegion="polite">Ran {commandsRun()} {commandsRun() === 1 ? "command" : "commands"} in {props.passedLabel ?? "6.1s"}</T>
         )}
         <View style={{ flex: 1 }} />
         {copied() ? (
-          <T size={10.5} mono color={TERM.faint}>copied to clipboard</T>
+          <T size={10.5} mono color={term().faint}>copied to clipboard</T>
         ) : (
-          <T size={10.5} mono color={TERM.faint}>utf-8</T>
+          <T size={10.5} mono color={term().faint}>utf-8</T>
         )}
       </Row>
     </View>

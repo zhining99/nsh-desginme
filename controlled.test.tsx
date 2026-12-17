@@ -240,15 +240,16 @@ test("terminal stream demo still auto-plays its lines", async () => {
   expect(app.texts()).toContain("✓ built in 6.1s");
 });
 
+function luminance(value: string | null | undefined): number {
+  const hex = (value ?? "").slice(0, 7);
+  if (!/^#[0-9a-fA-F]{6}$/.test(hex)) throw new Error(`unreadable colour: ${value}`);
+  const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255)
+    .map((channel) => channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
 function contrast(foreground: string, background: string | null | undefined): number {
-  const lightness = (value: string | null | undefined) => {
-    const hex = (value ?? "").slice(0, 7);
-    if (!/^#[0-9a-fA-F]{6}$/.test(hex)) throw new Error(`unreadable colour: ${value}`);
-    const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255)
-      .map((channel) => channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  };
-  const [bright, dark] = [lightness(foreground), lightness(background)].sort((a, b) => b - a);
+  const [bright, dark] = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
   return (bright + 0.05) / (dark + 0.05);
 }
 
@@ -262,7 +263,9 @@ for (const scheme of ["dark", "light"] as const) {
       expect(contrast(app.spanStyle(`text:${text}`).color, surface)).toBeGreaterThanOrEqual(4.5);
     }
     const terminalBg = app.viewStyle("id:terminal-stream")?.backgroundColor;
-    expect(terminalBg).toBe("#151515ff");
+    expect(terminalBg).toBeTruthy();
+    if (scheme === "dark") expect(luminance(terminalBg)).toBeLessThan(0.02);
+    else expect(luminance(terminalBg)).toBeGreaterThan(0.7);
     for (const text of ["> build started", "npm run build"]) {
       expect(contrast(app.spanStyle(`text:${text}`).color, terminalBg)).toBeGreaterThanOrEqual(4.5);
     }
