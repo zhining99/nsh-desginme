@@ -82,7 +82,7 @@ designme's values in every style, and dark mode follows the style's own rules.
 
 ## 作为包使用
 
-This repository is also an installable package, `nsh-designme` (v0.2.0). It ships the
+This repository is also an installable package, `nsh-designme` (v0.3.0). It ships the
 TSX sources directly: nsh's bundler reads `package.json` `exports`, so there is no
 `dist/` build step. Install from Git, a local checkout, or a tarball made with
 `bun pm pack`:
@@ -90,7 +90,7 @@ TSX sources directly: nsh's bundler reads `package.json` `exports`, so there is 
 ```sh
 bun add github:zhining99/nsh-desginme          # package name: nsh-designme
 bun add file:/path/to/nsh-desginme             # local checkout
-bun add file:/path/to/nsh-designme-0.2.0.tgz   # packed tarball
+bun add file:/path/to/nsh-designme-0.3.0.tgz   # packed tarball
 ```
 
 The root export carries every component plus the theme helpers; each group has its
@@ -138,9 +138,120 @@ consuming app's build; no copying of `src/icons/` is needed. The package does no
 `sideEffects: false`: nsh's headless test runner skips test files in a package that
 declares it, and this repository's own tests must keep running.
 
+## Controlled usage（受控模式）
+
+Four composite components can be driven by real app state. Their props are read
+**live** (`props.value` inside JSX/accessors, never snapshotted into a signal at
+mount), so a parent update on any render is reflected immediately. Omitting the
+controlled props keeps the gallery demo's internal state machine unchanged.
+
+### Composer（`conversation`）
+
+`value` + `onChange` make the input controlled; the parent clears the value after
+`onSend`, and the component never starts its 1400 ms fake busy timer or demo thread
+bubbles in that mode. `running` + `onStop` replace that timer with a real Stop button;
+`running` is otherwise uncontrolled. Demo chrome switches are `showThread`,
+`showAttachments`, `showMic` (all default `true`); `contexts={[]}` and `modes={[]}`
+hide those chips, and `attachments={[]}` hides the default `brand-guide.pdf`.
+`maxWidth` defaults to 430 and accepts numbers or percentage strings such as
+`"100%"`. Footer slots render in order: `footerStart`, clip, context chip, `toolbar`,
+spacer, mode chip, mic, send/stop, `footerEnd`.
+
+```tsx
+<Composer
+  value={draft()}
+  onChange={setDraft}
+  running={agent.running()}
+  onStop={agent.stop}
+  onSend={({ text, attachments, context, mode }) => agent.send({ text, attachments, context, mode })}
+  attachments={files()}
+  contexts={[]}
+  modes={[]}
+  showThread={false}
+  showAttachments={false}
+  showMic={false}
+  maxWidth="100%"
+  footerStart={<PermissionPicker />}
+  toolbar={<ModelChip model={agent.model()} />}
+  footerEnd={<AttachmentPlaceholder />}
+/>
+```
+
+### ReasoningTrail（`agent-status`）
+
+`running` (true: shimmer + timer; false: done title + summary footer),
+`seconds` (elapsed seconds; supplying it stops the counter), `view` + `onViewChange`,
+`open` + `onOpenChange`, and `showTabs` are all controlled. Explicit plan steps use
+`state: "done" | "now" | "next"` with an optional `result`; steps without `state`
+keep the original auto-play. Controlled props stop both the phase timer and the
+seconds timer; `views={["Plan"]}` also hides the tab strip.
+
+```tsx
+<ReasoningTrail
+  running={agent.running()}
+  seconds={agent.seconds()}
+  view={tab()}
+  onViewChange={(i) => setTab(i)}
+  open={expanded()}
+  onOpenChange={setExpanded}
+  showTabs={false}
+  plan={steps()}
+  doneTitle="Finished in 6s"
+/>
+```
+
+### DecisionPrompt（`review-sources`）
+
+Legacy calls with no props still auto-pick, use number keys and advance on Enter.
+For a controlled questionnaire the parent owns `index`, `answers` and `done`:
+`onChosenChange` fires immediately on each selection (including multi-select and
+free text), `onIndexChange` asks the parent to move to the next/previous question,
+`onComplete` fires on the last submit, and `onCancel` is wired to `cancelLabel`.
+`submitLabel` replaces Continue with e.g. Submit. A `DecisionAnswer` is
+`{ chosen: number[]; freeform?: string; skipped?: boolean }`; `multiple`,
+`allowFreeform`, `description`, `id` and `value` extend questions/options without
+breaking the old `(number | null)[]` callbacks.
+
+```tsx
+<DecisionPrompt
+  questions={survey()}
+  index={index()}
+  answers={answers()}
+  done={submitted()}
+  onChosenChange={setAnswers}
+  onIndexChange={setIndex}
+  onComplete={() => setSubmitted(true)}
+  onCancel={close}
+  cancelLabel="Abort"
+  submitLabel="Submit"
+/>
+```
+
+### TerminalStream（`review-sources`）
+
+`autoPlay={false}`, `shown` and `state` make playback controlled and stop every
+interval; unshown lines never call `onLine`/`onComplete` and are not counted as run.
+`lines` is read live, so appending lines updates the stream. Stop/Run still call
+`onStop`/`onRun` in controlled mode; Copy keeps its clipboard fallback.
+
+```tsx
+<TerminalStream
+  lines={logLines()}
+  shown={visibleLines()}
+  state={processState()}
+  autoPlay={false}
+  onStop={stopProcess}
+  onRun={startProcess}
+/>
+```
+
+Not yet controlled (follow-up): `PermissionGate` still uses `initialSelected` /
+`initialStatus`, `ApprovalQueue` owns its `rows` in a signal, and `RunCost` uses
+`initial*` values with `autoPlay`; `ContextMeter` is already fully prop-driven.
+
 Verified with nsh 0.9.0 and bun 1.4.5:
 
-- this repo: `nsh check` exit 0, `nsh test` 11 passed, `nsh run --target web` built and
+- this repo: `nsh check` exit 0, `nsh test` 27 passed, `nsh run --target web` built and
   served the gallery (HTTP 200);
 - `bun pm pack`: 142 files — `package.json`, `README.md`, `src/designme/`, `src/icons/`,
   `src/icons.ts`, `src/primitives.tsx`, `src/theme.ts`; no gallery or screenshots;

@@ -826,18 +826,52 @@ export function PermissionGate(props: PermissionGateProps) {
 
 /* ================================================================ Decision prompt */
 
-export interface DecisionOption { label: string; detail?: string; recommended?: boolean }
-export interface DecisionQuestion { label: string; question: string; options: DecisionOption[] }
+export interface DecisionOption {
+  label: string;
+  detail?: string;
+  recommended?: boolean;
+  /** Stable machine value for the choice; indices remain the answer keys. */
+  value?: string;
+}
+export interface DecisionQuestion {
+  label: string;
+  question: string;
+  options: DecisionOption[];
+  id?: string;
+  description?: string;
+  /** Multiple options can be chosen before submitting. */
+  multiple?: boolean;
+  /** Adds a free-text input (also shown when options is empty). */
+  allowFreeform?: boolean;
+  /** true blocks submit until a choice or free text is present; false allows Skip. */
+  required?: boolean;
+}
+export interface DecisionAnswer {
+  chosen: number[];
+  freeform?: string;
+  skipped?: boolean;
+}
 export interface DecisionPromptProps {
   questions?: DecisionQuestion[];
   initialQuestion?: number;
   initialSelection?: number;
   startDelayMs?: number;
+  /** Controlled state: parent owns index/answers/done and advances them via callbacks. */
+  index?: number;
+  answers?: DecisionAnswer[];
+  done?: boolean;
+  cancelLabel?: string;
+  submitLabel?: string;
   onSelect?: (optionIndex: number, question: DecisionQuestion) => void;
   onAnswer?: (question: DecisionQuestion, choice: number | null, answers: (number | null)[]) => void;
   onComplete?: (answers: (number | null)[]) => void;
   onChange?: (answers: (number | null)[], current: number) => void;
   onReset?: () => void;
+  /** Fires immediately with the full answer list, including multi-select and free text. */
+  onChosenChange?: (answers: DecisionAnswer[]) => void;
+  /** Fires when the controlled index should move (Continue / Back / Edit answers). */
+  onIndexChange?: (index: number) => void;
+  onCancel?: () => void;
 }
 
 const QUESTIONS: DecisionQuestion[] = [
@@ -862,25 +896,45 @@ const QUESTIONS: DecisionQuestion[] = [
 
 /** The agent asks a quick question before it starts. Number keys pick, Enter continues. */
 export function DecisionPrompt(props: DecisionPromptProps) {
-  const questions = props.questions?.length ? props.questions : QUESTIONS;
+  const questions = (): DecisionQuestion[] => (props.questions?.length ? props.questions : QUESTIONS);
   const recommended = (question: DecisionQuestion) => {
     const index = question.options.findIndex((option) => option.recommended);
     return index < 0 ? 0 : index;
   };
-  const initialAt = Math.min(Math.max(props.initialQuestion ?? 0, 0), questions.length - 1);
+  const initialAt = Math.min(Math.max(props.initialQuestion ?? 0, 0), questions().length - 1);
   const initialSel = Math.min(
-    Math.max(props.initialSelection ?? recommended(questions[initialAt]), 0),
-    Math.max(0, questions[initialAt].options.length - 1),
+    Math.max(props.initialSelection ?? recommended(questions()[initialAt]), 0),
+    Math.max(0, questions()[initialAt].options.length - 1),
   );
   const at = signal(initialAt);
   const sel = signal(initialSel);
-  const answers = signal<(number | null)[]>(Array(initialAt).fill(null));
+  const picked = signal<number[]>([]);
+  const freeform = signal("");
+  const answers = signal<DecisionAnswer[]>(Array.from({ length: initialAt }, () => ({ chosen: [], skipped: true })));
   const done = signal(false);
   const started = signal(false);
+  const controlledIndex = () => props.index !== undefined;
+  const controlledAnswers = () => props.answers !== undefined;
+  const controlledDone = () => props.done !== undefined;
+  const current = () => Math.min(Math.max(controlledIndex() ? props.index! : at(), 0), questions().length - 1);
+  const isDone = () => (controlledDone() ? props.done! : done());
+  const answerList = () => (controlledAnswers() ? props.answers! : answers());
+  const answerAt = (i: number) => answerList()[i];
+  const q = () => questions()[current()];
+  /** Everything typed/selected on the current question, from props when controlled. */
+  const draftAnswer = (): DecisionAnswer => {
+    if (controlledAnswers()) return answerAt(current()) ?? { chosen: [], skipped: true };
+    const stored = answers()[current()];
+    const chosen = picked().length ? picked() : stored?.chosen?.length ? stored.chosen : sel() >= 0 ? [sel()] : [];
+    return { chosen, freeform: freeform(), skipped: false };
+  };
+  const legacy = (list: DecisionAnswer[]) => list.map((answer) => (answer?.chosen?.length ? answer.chosen[0] : null));
+  const replaceAnswer = (list: DecisionAnswer[], i: number, answer: DecisionAnswer) => [...list.slice(0, i), answer, ...list.slice(i + 1)];
+  const blocked = () => q().required === true && draftAnswer().chosen.length === 0 && !draftAnswer().freeform?.trim();
 
   effect(() => {
-    if (!done()) return;
-    if (reduceMotion()) {
+    if (!isDone()) return;
+    if (controlledDone() || reduceMotion()) {
       started.set(true);
       return;
     }
@@ -888,45 +942,90 @@ export function DecisionPrompt(props: DecisionPromptProps) {
     return () => clearTimeout(id);
   });
 
-  const current = () => Math.min(Math.max(at(), 0), questions.length - 1);
-  const next = (skipped = false) => {
-    if (done()) return;
+  const commit = (skipped = false) => {
+    if (isDone() || blocked()) return;
     const index = current();
-    if (answers().length !== index) return;
-    const question = questions[index];
-    const choice = skipped ? null : Math.min(Math.max(sel(), 0), question.options.length - 1);
-    const nextAnswers = [...answers().slice(0, index), choice];
-    answers.set(nextAnswers);
-    untracked(() => props.onAnswer?.(question, choice, nextAnswers));
-    if (index >= questions.length - 1) {
-      done.set(true);
-      untracked(() => props.onComplete?.(nextAnswers));
+    const question = q();
+    const chosen = skipped ? [] : draftAnswer().chosen;
+    const free = skipped ? undefined : draftAnswer().freeform?.trim() || undefined;
+    const answer: DecisionAnswer = { chosen, freeform: free, skipped: skipped || (!chosen.length && !free) };
+    const nextAnswers = replaceAnswer(answerList(), index, answer);
+    if (controlledAnswers()) untracked(() => props.onChosenChange?.(nextAnswers));
+    else answers.set(nextAnswers);
+    untracked(() => props.onAnswer?.(question, chosen[0] ?? null, legacy(nextAnswers)));
+    if (index >= questions().length - 1) {
+      if (!controlledDone()) done.set(true);
+      untracked(() => props.onComplete?.(legacy(nextAnswers)));
       return;
     }
-    at.set(index + 1);
-    sel.set(recommended(questions[index + 1]));
-    untracked(() => props.onChange?.(nextAnswers, index + 1));
+    const next = index + 1;
+    if (controlledIndex()) untracked(() => props.onIndexChange?.(next));
+    else {
+      at.set(next);
+      sel.set(recommended(questions()[next]));
+      picked.set(nextAnswers[next]?.chosen ?? []);
+      freeform.set(nextAnswers[next]?.freeform ?? "");
+    }
+    untracked(() => props.onChange?.(legacy(nextAnswers), next));
+  };
+
+  const back = () => {
+    if (isDone() || current() === 0) return;
+    const prev = current() - 1;
+    if (controlledIndex()) untracked(() => props.onIndexChange?.(prev));
+    else {
+      at.set(prev);
+      sel.set(recommended(questions()[prev]));
+      picked.set(answers()[prev]?.chosen ?? []);
+      freeform.set(answers()[prev]?.freeform ?? "");
+    }
   };
 
   const reset = () => {
-    at.set(initialAt);
+    if (controlledIndex()) untracked(() => props.onIndexChange?.(initialAt));
+    else at.set(initialAt);
+    if (!controlledAnswers()) {
+      answers.set(Array.from({ length: initialAt }, () => ({ chosen: [], skipped: true })));
+      picked.set([]);
+      freeform.set("");
+    }
     sel.set(initialSel);
-    answers.set(Array(initialAt).fill(null));
-    done.set(false);
+    if (!controlledDone()) done.set(false);
     started.set(false);
     untracked(() => props.onReset?.());
   };
 
-  const q = () => questions[current()];
+  const setFreeform = (value: string) => {
+    if (controlledAnswers()) {
+      const nextAnswers = replaceAnswer(answerList(), current(), { ...draftAnswer(), chosen: draftAnswer().chosen, freeform: value, skipped: false });
+      untracked(() => props.onChosenChange?.(nextAnswers));
+    } else freeform.set(value);
+  };
 
   const choose = (index: number) => {
-    if (done()) return;
+    if (isDone()) return;
+    const question = q();
+    if (question.multiple || controlledAnswers()) {
+      const from = draftAnswer().chosen;
+      const chosen = question.multiple
+        ? (from.includes(index) ? from.filter((n) => n !== index) : [...from, index])
+        : [index];
+      const nextAnswers = replaceAnswer(answerList(), current(), { chosen, freeform: draftAnswer().freeform || undefined, skipped: false });
+      if (controlledAnswers()) untracked(() => props.onChosenChange?.(nextAnswers));
+      else {
+        picked.set(chosen);
+        sel.set(index);
+      }
+      untracked(() => props.onSelect?.(index, question));
+      return;
+    }
     if (sel() === index) {
-      next();
+      commit();
       return;
     }
     sel.set(index);
-    untracked(() => props.onSelect?.(index, q()));
+    picked.set([index]);
+    untracked(() => props.onSelect?.(index, question));
   };
 
   return (
@@ -935,28 +1034,34 @@ export function DecisionPrompt(props: DecisionPromptProps) {
       elevation="card"
       style={{ width: "100%", maxWidth: 400 }}
       onKeyDown={(e) => {
-        if (done()) return;
+        if (isDone()) return;
         const n = Number(e.key);
-        if (n >= 1 && n <= q().options.length) { sel.set(n - 1); return; }
-        if (e.key === "Enter") { next(); return; }
-        if (e.key === "ArrowDown") sel.update((i) => (i + 1) % q().options.length);
-        if (e.key === "ArrowUp") sel.update((i) => (i + q().options.length - 1) % q().options.length);
+        if (n >= 1 && n <= q().options.length) { choose(n - 1); return; }
+        if (e.key === "Enter") { commit(); return; }
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          if (q().options.length === 0) return;
+          const step = e.key === "ArrowDown" ? 1 : q().options.length - 1;
+          const next = (draftAnswer().chosen[0] ?? 0) + step;
+          const target = ((next % q().options.length) + q().options.length) % q().options.length;
+          if (controlledAnswers()) choose(target);
+          else sel.set(target);
+        }
       }}
       focusable
     >
-      {done() ? null : (
+      {isDone() ? null : (
         <Row gap={8}>
-          <T size={11.5} tone="muted">Question {at() + 1} of {questions.length}</T>
+          <T size={11.5} tone="muted">Question {current() + 1} of {questions().length}</T>
           <View style={{ flex: 1 }} />
           <Row gap={3}>
-            <Each of={questions} key={(x, i) => i}>
+            <Each of={questions()} key={(x, i) => i}>
               {(question, i) => (
                 <View
                   style={{
-                    width: i() === at() ? 16 : 6,
+                    width: i() === current() ? 16 : 6,
                     height: 6,
                     borderRadius: 3,
-                    backgroundColor: i() <= at() ? ui().c.accentMark : ui().c.line,
+                    backgroundColor: i() <= current() ? ui().c.accentMark : ui().c.line,
                     transitionProperty: "background-color",
                     transitionDuration: ui().motion.base,
                     transitionTimingFunction: ui().motion.ease,
@@ -968,34 +1073,42 @@ export function DecisionPrompt(props: DecisionPromptProps) {
         </Row>
       )}
 
-      {done() ? (
+      {isDone() ? (
         <Reveal>
         <Col gap={8}>
-          {questions.map((question, i) => {
-            const answer = () => answers()[i];
+          {questions().map((question, i) => {
+            const answer = () => answerList()[i];
+            const answerText = () => {
+              const given = answer();
+              const labels = (given?.chosen ?? []).map((n) => question.options[n]?.label ?? question.options[n]?.value ?? "").filter(Boolean);
+              const free = given?.freeform?.trim();
+              return [...labels, free].filter(Boolean).join(", ") || "Agent decides";
+            };
             return (
               <Row gap={8}>
                 <T size={12} tone="muted" style={{ width: 74 }}>{question.label}</T>
-                <T size={12.5} weight={500} style={{ flex: 1 }}>
-                  {answer() === null ? "Agent decides" : question.options[answer()!]?.label}
-                </T>
-                {answer() === null ? null : <Icon name="check" size={11} tone="ok" />}
+                <T size={12.5} weight={500} style={{ flex: 1 }}>{answerText()}</T>
+                {answer()?.chosen?.length || answer()?.freeform ? <Icon name="check" size={11} tone="ok" /> : null}
               </Row>
             );
           })}
         </Col>
         </Reveal>
       ) : (
-        <Each of={[at()]} key={(i) => i}>
+        <Each of={[current()]} key={(i) => i}>
           {() => (
             <Reveal delay={0}>
               <Col gap={12} style={{ marginTop: 10 }}>
+                <T size={11} weight={500} tone="muted" caps>{q().label}</T>
                 <T size={14} weight={500} style={{ lineHeight: 20 }} accessibilityLabel="Question text">{q().question}</T>
+                <If when={q().description !== undefined}>
+                  <T size={12} tone="muted">{q().description ?? ""}</T>
+                </If>
                 <Col gap={6}>
                   <Each of={q().options} key={(o) => o.label}>
               {(option, i) => {
                 const o = option();
-                const on = () => sel() === i();
+                const on = () => draftAnswer().chosen.includes(i());
                 return (
                   <Row
                     role="radio"
@@ -1031,7 +1144,7 @@ export function DecisionPrompt(props: DecisionPromptProps) {
                         transitionTimingFunction: ui().motion.ease,
                       }}
                     >
-                      <T size={10.5} mono weight={500} color={on() ? ui().c.onAccent : ui().c.fg2} style={{ lineHeight: 20 }}>{i() + 1}</T>
+                      {on() && q().multiple ? <Icon name="check" size={11} color={ui().c.onAccent} /> : <T size={10.5} mono weight={500} color={on() ? ui().c.onAccent : ui().c.fg2} style={{ lineHeight: 20 }}>{i() + 1}</T>}
                     </View>
                     <T size={13.5} tone={on() ? "fg" : "fg2"} style={{ flex: 1 }}>{o.label}</T>
                     {o.recommended ? <Tag tone="ok">Recommended</Tag> : null}
@@ -1041,6 +1154,14 @@ export function DecisionPrompt(props: DecisionPromptProps) {
               }}
                   </Each>
                 </Col>
+                <If when={q().allowFreeform || q().options.length === 0}>
+                  <Field
+                    value={draftAnswer().freeform ?? ""}
+                    onChange={setFreeform}
+                    placeholder="Type your answer"
+                    accessibilityLabel="Freeform answer"
+                  />
+                </If>
               </Col>
             </Reveal>
           )}
@@ -1048,7 +1169,7 @@ export function DecisionPrompt(props: DecisionPromptProps) {
       )}
 
       <Row gap={6} style={{ marginTop: 12 }}>
-        {done() ? (
+        {isDone() ? (
           <Row gap={7} style={{ flex: 1 }}>
             {started() ? <Icon name="check" size={13} tone="ok" /> : <Spinner size={11} />}
             {started() ? <T size={12.5} tone="fg2" accessibilityLabel="Agent started">Agent started</T> : <Shimmer style={{ fontSize: 12.5 }}>Starting</Shimmer>}
@@ -1056,11 +1177,35 @@ export function DecisionPrompt(props: DecisionPromptProps) {
         ) : (
           <>
             <T size={11} tone="muted" style={{ flex: 1 }}>Number keys pick · Enter continues</T>
-            <Pill size="sm" variant="ghost" accessibilityLabel="Skip question" onPress={() => next(true)}>Skip</Pill>
-            <Pill size="sm" variant="primary" accessibilityLabel="Continue" trailing="right" onPress={() => next()}>Continue</Pill>
+            {controlledIndex() && current() > 0 ? (
+              <Pill size="sm" variant="ghost" accessibilityLabel="Back" onPress={back}>Back</Pill>
+            ) : null}
+            {q().required === true ? null : (
+              <Pill size="sm" variant="ghost" accessibilityLabel="Skip question" onPress={() => commit(true)}>Skip</Pill>
+            )}
+            <Pill
+              size="sm"
+              variant="primary"
+              accessibilityLabel={props.submitLabel ?? "Continue"}
+              trailing="right"
+              disabled={blocked()}
+              onPress={() => commit()}
+            >
+              {props.submitLabel ?? "Continue"}
+            </Pill>
           </>
         )}
-        {done() ? <Pill size="sm" variant="ghost" onPress={reset}>Edit answers</Pill> : null}
+        {isDone() ? <Pill size="sm" variant="ghost" onPress={reset}>Edit answers</Pill> : null}
+        {props.onCancel ? (
+          <Pill
+            size="sm"
+            variant="ghost"
+            accessibilityLabel={props.cancelLabel ?? "Cancel"}
+            onPress={() => untracked(() => props.onCancel?.())}
+          >
+            {props.cancelLabel ?? "Cancel"}
+          </Pill>
+        ) : null}
       </Row>
     </Panel>
   );
@@ -1497,6 +1642,12 @@ export interface TerminalStreamProps {
   initialShown?: number;
   intervalMs?: number;
   passedLabel?: string;
+  /** Demo playback only; false or any controlled prop stops all timers. */
+  autoPlay?: boolean;
+  /** Controlled number of visible lines. */
+  shown?: number;
+  /** Controlled header state, overriding the internal one. */
+  state?: TerminalState;
   onCopy?: (text: string) => void;
   onStop?: () => void;
   onRun?: () => void;
@@ -1558,41 +1709,44 @@ function TermControl(props: { icon: IconName; label: string; onPress: () => void
 
 /** A compact dark terminal: a command streams its log, a cursor blinks, and Stop and Copy sit in the header. */
 export function TerminalStream(props: TerminalStreamProps) {
-  const lines = props.lines ?? TERM_LINES;
-  const initialShown = Math.min(Math.max(props.initialShown ?? 2, 0), lines.length);
-  const shown = signal(initialShown);
-  const running = signal(initialShown < lines.length);
+  const lines = () => props.lines ?? TERM_LINES;
+  const initialShown = () => Math.min(Math.max(props.initialShown ?? 2, 0), lines().length);
+  const shown = signal(initialShown());
+  const running = signal(initialShown() < lines().length);
   const stopped = signal(false);
   const copied = signal(false);
   const elapsed = signal(0);
+  const controlled = () => props.autoPlay === false || props.shown !== undefined || props.state !== undefined;
+  const visibleCount = () => Math.min(Math.max(props.shown ?? shown(), 0), lines().length);
+  const currentState = (): TerminalState => props.state ?? (running() ? "running" : stopped() ? "stopped" : "passed");
 
   effect(() => {
-    if (!running()) return;
+    if (controlled() || !running()) return;
     if (reduceMotion()) {
       const from = untracked(shown);
-      lines.forEach((line, index) => {
+      lines().forEach((line, index) => {
         if (index >= from) untracked(() => props.onLine?.(line, index));
       });
-      shown.set(lines.length);
+      shown.set(lines().length);
       running.set(false);
-      untracked(() => props.onComplete?.(lines));
+      untracked(() => props.onComplete?.(lines()));
       return;
     }
     const id = setInterval(() => {
       const n = shown();
-      if (n >= lines.length) return;
+      if (n >= lines().length) return;
       shown.set(n + 1);
-      untracked(() => props.onLine?.(lines[n], n));
-      if (n + 1 >= lines.length) {
+      untracked(() => props.onLine?.(lines()[n], n));
+      if (n + 1 >= lines().length) {
         running.set(false);
-        untracked(() => props.onComplete?.(lines));
+        untracked(() => props.onComplete?.(lines()));
       }
     }, props.intervalMs ?? 470);
     return () => clearInterval(id);
   });
 
   effect(() => {
-    if (!running()) return;
+    if (controlled() || !running()) return;
     const id = setInterval(() => elapsed.update((n) => n + 100), 100);
     return () => clearInterval(id);
   });
@@ -1605,13 +1759,18 @@ export function TerminalStream(props: TerminalStreamProps) {
 
   const copy = () => {
     if (copied()) return;
-    const text = lines.map((l) => l.text).join("\n");
-    Clipboard.writeText(text);
+    const text = lines().map((l) => l.text).join("\n");
+    void Clipboard.writeText(text).catch(() => Clipboard.write({ text }));
     copied.set(true);
     untracked(() => props.onCopy?.(text));
   };
 
   const stopRun = () => {
+    if (currentState() !== "running") return;
+    if (controlled()) {
+      untracked(() => props.onStop?.());
+      return;
+    }
     if (!running() || stopped()) return;
     running.set(false);
     stopped.set(true);
@@ -1619,8 +1778,13 @@ export function TerminalStream(props: TerminalStreamProps) {
   };
 
   const restart = () => {
-    if (running() || !lines.length) return;
-    shown.set(initialShown >= lines.length ? 0 : initialShown);
+    if (currentState() === "running") return;
+    if (controlled()) {
+      untracked(() => props.onRun?.());
+      return;
+    }
+    if (running() || !lines().length) return;
+    shown.set(initialShown() >= lines().length ? 0 : initialShown());
     elapsed.set(0);
     stopped.set(false);
     copied.set(false);
@@ -1628,10 +1792,9 @@ export function TerminalStream(props: TerminalStreamProps) {
     untracked(() => props.onRun?.());
   };
 
-  const state = (): TerminalState => (running() ? "running" : stopped() ? "stopped" : "passed");
-  const commandsRun = () => lines.slice(0, shown()).filter((line) => line.tone === "cmd").length;
+  const commandsRun = () => lines().slice(0, visibleCount()).filter((line) => line.tone === "cmd").length;
   const visible = () =>
-    lines.slice(0, shown())
+    lines().slice(0, visibleCount())
       .map((line, index) => ({ line, index }))
       .slice(-7);
 
@@ -1662,17 +1825,17 @@ export function TerminalStream(props: TerminalStreamProps) {
         <Icon name="term" size={14} color={TERM.dim} />
         <T size={11.5} mono color={TERM.dim} numberOfLines={1} style={{ flexShrink: 1 }}>{props.cwd ?? "~/acme/web"}</T>
         <Row gap={5} style={{ flexShrink: 0 }}>
-          {running() ? <Spinner size={9} color={TERM.green} /> : stopped() ? <Icon name="stop" size={11} color={TERM.red} /> : <Icon name="check" size={11} color={TERM.green} />}
-          {running() ? (
+          {currentState() === "running" ? <Spinner size={9} color={TERM.green} /> : currentState() === "stopped" ? <Icon name="stop" size={11} color={TERM.red} /> : <Icon name="check" size={11} color={TERM.green} />}
+          {currentState() === "running" ? (
             <T size={11} mono color={TERM.green}>Running · {clock(elapsed())}</T>
-          ) : stopped() ? (
+          ) : currentState() === "stopped" ? (
             <T size={11} mono color={TERM.red}>Stopped</T>
           ) : (
             <T size={11} mono color={TERM.green}>Passed · {props.passedLabel ?? "6.1s"}</T>
           )}
         </Row>
         <View style={{ flex: 1 }} />
-        {running() ? (
+        {currentState() === "running" ? (
           <TermControl icon="stop" label="Stop" onPress={stopRun} />
         ) : (
           <TermControl icon="refresh" label="Run" onPress={restart} />
@@ -1689,7 +1852,7 @@ export function TerminalStream(props: TerminalStreamProps) {
           {(entry, i) => {
             const item = entry();
             const l = item.line;
-            const active = () => running() && item.index === shown() - 1;
+            const active = () => currentState() === "running" && item.index === visibleCount() - 1;
             const mono = { fontFamily: ui().mono, fontSize: 11.5, lineHeight: 19 };
             return (
               <Reveal delay={staggerDelay(i())}>
@@ -1717,9 +1880,9 @@ export function TerminalStream(props: TerminalStreamProps) {
             style={{
               width: 7,
               height: 13,
-              backgroundColor: running() ? TERM.green : TERM.faint,
+              backgroundColor: currentState() === "running" ? TERM.green : TERM.faint,
               opacity: 1,
-              animationName: running() && !reduceMotion() ? "pulse" : "none",
+              animationName: currentState() === "running" && !reduceMotion() ? "pulse" : "none",
               animationDuration: 1000,
               animationIterationCount: "infinite",
               animationTimingFunction: "linear",
@@ -1738,10 +1901,10 @@ export function TerminalStream(props: TerminalStreamProps) {
           borderColor: TERM.line,
         }}
       >
-        <Icon name={state() === "passed" ? "ok" : stopped() ? "stop" : "wave"} size={12} color={state() === "passed" ? TERM.green : stopped() ? TERM.red : TERM.dim} />
-        {state() === "running" ? (
-          <T size={11} mono color={TERM.dim} accessibilityLiveRegion="polite">Streaming {shown()} of {lines.length} lines</T>
-        ) : stopped() ? (
+        <Icon name={currentState() === "passed" ? "ok" : currentState() === "stopped" ? "stop" : "wave"} size={12} color={currentState() === "passed" ? TERM.green : currentState() === "stopped" ? TERM.red : TERM.dim} />
+        {currentState() === "running" ? (
+          <T size={11} mono color={TERM.dim} accessibilityLiveRegion="polite">Streaming {visibleCount()} of {lines().length} lines</T>
+        ) : currentState() === "stopped" ? (
           <T size={11} mono color={TERM.dim} accessibilityLiveRegion="polite">Stopped after {commandsRun()} {commandsRun() === 1 ? "command" : "commands"}</T>
         ) : (
           <T size={11} mono color={TERM.dim} accessibilityLiveRegion="polite">Ran {commandsRun()} {commandsRun() === 1 ? "command" : "commands"} in {props.passedLabel ?? "6.1s"}</T>

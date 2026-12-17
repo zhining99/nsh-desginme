@@ -365,6 +365,10 @@ const EDITS: ReasoningEdit[] = [
 export interface ReasoningPlanStep {
   label: string;
   detail: string;
+  /** Explicit step state; omit to keep the demo's auto-play. */
+  state?: "done" | "now" | "next";
+  /** Overrides the status text shown next to the step. */
+  result?: string;
 }
 
 export interface ReasoningSource {
@@ -397,44 +401,66 @@ export interface ReasoningTrailProps {
   defaultView?: number;
   defaultOpen?: boolean;
   autoPlay?: boolean;
+  /** Controlled running state: true shimmers and counts, false shows the done title and footer. */
+  running?: boolean;
+  /** Controlled elapsed seconds; supplying it stops the internal counter. */
+  seconds?: number;
+  /** Controlled tab index; parent advances it through onViewChange. */
+  view?: number;
+  /** Controlled fold state; parent advances it through onOpenChange. */
+  open?: boolean;
+  /** Hide the tab strip and show a single view; also implicit when views has one entry. */
+  showTabs?: boolean;
   onViewChange?: (index: number, view: string) => void;
   onOpenChange?: (open: boolean) => void;
 }
 
 /** The plan, notes, sources and edits behind an answer, under a folding header. */
 export function ReasoningTrail(props: ReasoningTrailProps = {}) {
-  const plan = props.plan ?? PLAN_ROWS;
-  const notes = props.notes ?? NOTES;
-  const sources = props.sources ?? SOURCES;
-  const edits = props.edits ?? EDITS;
-  const views = props.views ?? TRAIL_VIEWS;
-  const title = props.title ?? "Reasoning";
-  const doneTitle = props.doneTitle ?? "Reasoned for 6s";
-  const lastView = Math.max(0, views.length - 1);
-  const view = signal(clamp(props.defaultView ?? 0, 0, lastView));
+  const plan = () => props.plan ?? PLAN_ROWS;
+  const notes = () => props.notes ?? NOTES;
+  const sources = () => props.sources ?? SOURCES;
+  const edits = () => props.edits ?? EDITS;
+  const views = () => props.views ?? TRAIL_VIEWS;
+  const title = () => props.title ?? "Reasoning";
+  const doneTitle = () => props.doneTitle ?? "Reasoned for 6s";
+  const lastView = () => Math.max(0, views().length - 1);
+  const view = signal(clamp(props.defaultView ?? 0, 0, lastView()));
   const open = signal(props.defaultOpen ?? true);
-  const threshold = plan.length;
-  const phase = signal(props.autoPlay === false ? threshold : 0);
+  const seconds = signal(0);
+  const threshold = () => plan().length;
+  const phase = signal(props.autoPlay === false ? threshold() : 0);
+  const controlledRunning = () => props.running !== undefined;
+  const filled = () => (controlledRunning() ? (props.running ? 0 : plan().length) : clamp(phase(), 0, plan().length));
+  const done = () => (controlledRunning() ? !props.running : phase() >= threshold());
+  // Controlled state never starts the demo's phase or elapsed-seconds timers.
   effect(() => {
-    if (props.autoPlay === false) return;
+    if (controlledRunning() || props.autoPlay === false) return;
     if (reduceMotion()) {
-      phase.set(threshold);
+      phase.set(threshold());
       return;
     }
-    if (phase() >= threshold) return;
-    const id = setTimeout(() => phase.update((n) => Math.min(threshold, n + 1)), 1200);
+    if (phase() >= threshold()) return;
+    const id = setTimeout(() => phase.update((n) => Math.min(threshold(), n + 1)), 1200);
     return () => clearTimeout(id);
   });
-  const filled = () => clamp(phase(), 0, plan.length);
-  const done = () => phase() >= threshold;
-  const summary = () => props.summary ?? `All ${plan.length} steps done`;
+  effect(() => {
+    if (controlledRunning() || props.seconds !== undefined || done()) return;
+    const id = setInterval(() => seconds.update((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  });
+  const shownSeconds = () => props.seconds ?? seconds();
+  const summary = () => props.summary ?? `All ${plan().length} steps done`;
+  const showTabs = () => props.showTabs !== false && views().length > 1;
+  const currentView = () => clamp(props.view ?? view(), 0, lastView());
+  const isOpen = () => props.open ?? open();
   const setView = (i: number) => {
-    const next = clamp(i, 0, lastView);
-    view.set(next);
-    props.onViewChange?.(next, views[next] ?? "");
+    const next = clamp(i, 0, lastView());
+    if (props.view === undefined) view.set(next);
+    props.onViewChange?.(next, views()[next] ?? "");
   };
   const setOpen = (next: boolean) => {
-    open.set(next);
+    if (props.open === undefined) open.set(next);
     props.onOpenChange?.(next);
   };
   return (
@@ -443,8 +469,8 @@ export function ReasoningTrail(props: ReasoningTrailProps = {}) {
         gap={8}
         role="button"
         focusable
-        accessibilityState={{ expanded: open() }}
-        onPress={() => setOpen(!open())}
+        accessibilityState={{ expanded: isOpen() }}
+        onPress={() => setOpen(!isOpen())}
         hoverStyle={{ backgroundColor: ui().c.row }}
         focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
         style={{
@@ -453,19 +479,29 @@ export function ReasoningTrail(props: ReasoningTrailProps = {}) {
         }}
       >
         {done() ? <Icon name="ok" size={13} color={ui().c.okMark} /> : <ThinkingDots size={13} />}
-        {done() ? <T size={13} weight={500}>{doneTitle}</T> : <Shimmer style={{ lineHeight: 18 }}>{title}</Shimmer>}
+        {done() ? (
+          <T size={13} weight={500}>{doneTitle()}</T>
+        ) : (
+          <>
+            <Shimmer style={{ lineHeight: 18 }}>{title()}</Shimmer>
+            <T size={11} tone="muted" style={{ fontVariant: ["tabular-nums"] }}>{clock(shownSeconds())}</T>
+          </>
+        )}
         <View style={{ flex: 1 }} />
-        <Icon name="chev-d" size={12} tone="muted" style={{ transform: open() ? undefined : "rotate(-90deg)", transitionProperty: "transform", transitionDuration: ui().motion.fast, transitionTimingFunction: ui().motion.ease }} />
+        <Icon name="chev-d" size={12} tone="muted" style={{ transform: isOpen() ? undefined : "rotate(-90deg)", transitionProperty: "transform", transitionDuration: ui().motion.fast, transitionTimingFunction: ui().motion.ease }} />
       </Row>
-      <Fold open={open()}>
+      <Fold open={isOpen()}>
         <Col gap={10}>
-          <Segmented options={views} value={clamp(view(), 0, lastView)} onChange={setView} />
+          <If when={showTabs()}>
+            <Segmented options={views()} value={currentView()} onChange={setView} />
+          </If>
           <Panel pad={12} elevation="card">
             <Col gap={7}>
-              {view() === 0 ? (
-                <Each of={plan}>
+              {currentView() === 0 ? (
+                <Each of={plan()}>
                   {(row, i) => {
-                    const state = i() < filled() ? "done" : i() === filled() && !done() ? "now" : "next";
+                    const state = row().state ?? (i() < filled() ? "done" : i() === filled() && !done() ? "now" : "next");
+                    const result = row().result ?? (state === "done" ? row().detail : state === "now" ? "Working" : undefined);
                     return (
                       <Reveal delay={staggerDelay(i())}>
                         <Row gap={8}><View style={{ width: 14, alignItems: "center" }}>
@@ -473,23 +509,22 @@ export function ReasoningTrail(props: ReasoningTrailProps = {}) {
                             : state === "now" ? <Spinner size={11} /> : <View style={{ width: 5, height: 5, borderRadius: 999, backgroundColor: ui().c.faint }} />}
                         </View>
                         <T size={12.5} tone={state === "next" ? "muted" : "fg2"} style={{ flex: 1 }}>{row().label}</T>
-                        {state === "done" ? <T size={11.5} tone="muted">{row().detail}</T> : null}
-                        {state === "now" ? <T size={11.5} tone="muted">Working</T> : null}</Row>
+                        {result ? <T size={11.5} tone="muted">{result}</T> : null}</Row>
                       </Reveal>
                     );
                   }}
                 </Each>
               ) : null}
-              {view() === 1 ? (
-                notes.length === 0 ? <T size={12.5} tone="muted">No notes yet</T>
-                  : <Each of={notes}>
+              {currentView() === 1 ? (
+                notes().length === 0 ? <T size={12.5} tone="muted">No notes yet</T>
+                  : <Each of={notes()}>
                     {(note, i) => <Reveal delay={staggerDelay(i())}><Row gap={8} ><View style={{ width: 14, alignItems: "center" }}><View style={{ width: 4, height: 4, borderRadius: 999, backgroundColor: ui().c.faint }} /></View><T size={12.5} tone="fg2" style={{ flex: 1 }}>{note()}</T></Row></Reveal>}
                   </Each>
               ) : null}
-              {view() === 2 ? (
-                sources.length === 0 ? <T size={12.5} tone="muted">No sources yet</T>
+              {currentView() === 2 ? (
+                sources().length === 0 ? <T size={12.5} tone="muted">No sources yet</T>
                   : <Row gap={6} wrap>
-                    <Each of={sources}>
+                    <Each of={sources()}>
                       {(source) => (
                         <Reveal><Row gap={5} style={{ height: 26, paddingHorizontal: 8, borderRadius: ui().r.pill, backgroundColor: ui().c.surface, boxShadow: `inset 0 0 0 1px ${ui().c.line}` }} >{source().icon ? <Icon name={source().icon!} size={11} tone="muted" /> : null}<T size={11.5} tone="accentFg">{source().title}</T>
                         <T size={10} tone="muted">{source().where}</T>
@@ -498,9 +533,9 @@ export function ReasoningTrail(props: ReasoningTrailProps = {}) {
                     </Each>
                   </Row>
               ) : null}
-              {view() === 3 ? (
-                edits.length === 0 ? <T size={12.5} tone="muted">No edits yet</T>
-                  : <Each of={edits}>
+              {currentView() === 3 ? (
+                edits().length === 0 ? <T size={12.5} tone="muted">No edits yet</T>
+                  : <Each of={edits()}>
                     {(edit, i) => (
                       <Reveal delay={staggerDelay(i())}>
                         <Col gap={3}>
@@ -542,7 +577,7 @@ export function ReasoningTrail(props: ReasoningTrailProps = {}) {
             </Col>
           </Panel>
           <Fold open={done()}>
-            <Row gap={8}><Icon name="check" size={11} tone="ok" /><T size={11.5} tone="muted">{summary()}</T><View style={{ flex: 1 }} /><T size={11.5} tone="muted">{sources.length} sources · {edits.length} edits</T></Row>
+            <Row gap={8}><Icon name="check" size={11} tone="ok" /><T size={11.5} tone="muted">{summary()}</T><View style={{ flex: 1 }} /><T size={11.5} tone="muted">{sources().length} sources · {edits().length} edits</T></Row>
           </Fold>
         </Col>
       </Fold>

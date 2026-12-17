@@ -921,9 +921,26 @@ export interface ComposerProps {
   placeholder?: string;
   defaultContext?: string;
   defaultMode?: string;
+  /** Controlled input text. Parent owns clearing after send; read live, never snapshotted. */
   value?: string;
+  /** Controlled running state: true shows Stop and calls onStop instead of the demo timer. */
+  running?: boolean;
+  onStop?: () => void;
+  /** Demo decoration switches; all default true. */
+  showThread?: boolean;
+  showAttachments?: boolean;
+  showMic?: boolean;
+  /** Width of the whole composer; defaults to 430pt, chat may pass "100%" or 760. */
+  maxWidth?: number | `${number}%`;
+  /** Footer slots: footerStart is leftmost, toolbar sits after the context chip,
+   * footerEnd is rightmost after the send button. All are read live. */
+  footerStart?: JSX.Element;
+  toolbar?: JSX.Element;
+  footerEnd?: JSX.Element;
+  /** Empty arrays hide the context/mode chips and their menus. */
   contexts?: ComposerOption[];
   modes?: ComposerOption[];
+  /** An empty array hides the default brand-guide.pdf chip. */
   attachments?: ComposerAttachment[];
   onSend?: (message: ComposerSend) => void;
   onChange?: (value: string) => void;
@@ -934,14 +951,19 @@ export interface ComposerProps {
 }
 
 export function Composer(props: ComposerProps = {}) {
-  const contexts = props.contexts ?? CONTEXTS;
-  const modes = props.modes ?? MODES;
+  const contexts = () => props.contexts ?? CONTEXTS;
+  const modes = () => props.modes ?? MODES;
+  const showThread = () => props.showThread !== false;
+  const showAttachments = () => props.showAttachments !== false;
+  const showMic = () => props.showMic !== false;
+  const controlledValue = () => props.value !== undefined;
+  const controlledRunning = () => props.running !== undefined;
   const text = signal(props.value ?? "");
   const thread = signal<string[]>([]);
-  const attachments = signal<ComposerAttachment[]>(props.attachments ?? [{ key: "brief", label: "brand-guide.pdf" }]);
+  const attachments = signal<ComposerAttachment[]>([{ key: "brief", label: "brand-guide.pdf" }]);
   const leaving = signal<string[]>([]);
-  const context = signal(props.defaultContext ?? contexts[0]?.value ?? "Pricing page");
-  const mode = signal(props.defaultMode ?? modes[0]?.value ?? "Chat");
+  const context = signal(props.defaultContext ?? contexts()[0]?.value ?? "Pricing page");
+  const mode = signal(props.defaultMode ?? modes()[0]?.value ?? "Chat");
   const menu = signal<"context" | "mode" | null>(null);
   const listening = signal(false);
   const seconds = signal(0);
@@ -955,11 +977,15 @@ export function Composer(props: ComposerProps = {}) {
     return () => clearInterval(id);
   });
 
-  const modeOption = () => modes.find((m) => m.value === mode()) ?? modes[0] ?? MODES[0];
-  const contextOption = () => contexts.find((c) => c.value === context()) ?? contexts[0] ?? CONTEXTS[0];
-  const canSend = () => text().trim().length > 0;
+  const modeOption = () => modes().find((m) => m.value === mode()) ?? modes()[0] ?? MODES[0];
+  const contextOption = () => contexts().find((c) => c.value === context()) ?? contexts()[0] ?? CONTEXTS[0];
+  /** Props are read in accessors so a parent updating them mid-run is reflected at once. */
+  const shownText = () => (controlledValue() ? props.value! : text());
+  const shownAttachments = () => (showAttachments() ? (props.attachments ?? attachments()) : []);
+  const isBusy = () => props.running ?? busy();
+  const canSend = () => shownText().trim().length > 0;
   const finishRemove = (key: string) => {
-    const file = attachments().find((f) => f.key === key);
+    const file = shownAttachments().find((f) => f.key === key) ?? attachments().find((f) => f.key === key);
     attachments.update((list) => list.filter((f) => f.key !== key));
     leaving.update((list) => list.filter((id) => id !== key));
     if (file) props.onRemoveAttachment?.(file);
@@ -980,24 +1006,31 @@ export function Composer(props: ComposerProps = {}) {
     attachments.update((list) => [...list, next]);
   };
   const stop = () => {
+    props.onStop?.();
+    if (controlledRunning()) return;
     clearTimeout(replyTimer);
     busy.set(false);
   };
   const send = () => {
-    if (!canSend() || busy()) return;
-    const value = text().trim();
-    props.onSend?.({ text: value, attachments: attachments(), context: context(), mode: mode() });
-    thread.update((list) => [...list, value].slice(-2));
-    text.set("");
-    attachments.set([]);
-    leaving.set([]);
-    busy.set(true);
-    clearTimeout(replyTimer);
-    replyTimer = setTimeout(() => busy.set(false), 1400);
+    if (!canSend() || isBusy()) return;
+    const value = shownText().trim();
+    props.onSend?.({ text: value, attachments: shownAttachments(), context: context(), mode: mode() });
+    // Demo bubbles and the fake busy timer belong to the uncontrolled specimen only.
+    if (showThread() && !controlledValue() && !controlledRunning()) thread.update((list) => [...list, value].slice(-2));
+    if (!controlledValue()) text.set("");
+    if (!controlledValue()) {
+      attachments.set([]);
+      leaving.set([]);
+    }
+    if (!controlledRunning()) {
+      busy.set(true);
+      clearTimeout(replyTimer);
+      replyTimer = setTimeout(() => busy.set(false), 1400);
+    }
   };
-  const options = () => (menu() === "context" ? contexts : modes);
+  const options = () => (menu() === "context" ? contexts() : modes());
   const pick = (value: string) => {
-    const from = menu() === "context" ? contexts : modes;
+    const from = menu() === "context" ? contexts() : modes();
     if (!from.some((o) => o.value === value)) return;
     if (menu() === "context") {
       context.set(value);
@@ -1020,17 +1053,19 @@ export function Composer(props: ComposerProps = {}) {
   return (
     <Col
       gap={12}
-      style={{ width: "100%", maxWidth: 430, alignSelf: "center", position: "relative" }}
+      style={{ width: "100%", maxWidth: props.maxWidth ?? 430, alignSelf: "center", position: "relative" }}
       onKeyDown={(e) => {
         if (e.key !== "Escape") return;
         if (menu() !== null) menu.set(null);
         else if (listening()) listening.set(false);
-        else if (busy()) stop();
+        else if (isBusy()) stop();
       }}
     >
-      <Each of={thread()} key="index">
-        {(message) => <Reveal><Bubble>{message()}</Bubble></Reveal>}
-      </Each>
+      <If when={showThread()}>
+        <Each of={thread()} key="index">
+          {(message) => <Reveal><Bubble>{message()}</Bubble></Reveal>}
+        </Each>
+      </If>
 
       <If when={ menu() !== null }>
         <PopShell
@@ -1095,9 +1130,9 @@ export function Composer(props: ComposerProps = {}) {
           transitionDuration: ui().motion.fast,
         }}
       >
-        <If when={attachments().length > 0}>
+        <If when={shownAttachments().length > 0}>
           <Row gap={6} wrap>
-            <Each of={attachments()} key={(f) => f.key}>
+            <Each of={shownAttachments()} key={(f) => f.key}>
               {(file) => {
                 const gone = () => leaving().includes(file().key);
                 return (
@@ -1130,13 +1165,14 @@ export function Composer(props: ComposerProps = {}) {
         </If>
 
         <Input
-          value={text()}
+          value={shownText()}
           onChange={(e) => {
             text.set(e.value);
             props.onChange?.(e.value);
           }}
           placeholder={listening() ? "Listening…" : props.placeholder ?? "Ask the design agent, or attach a frame"}
           multiline
+          submitBehavior="submit"
           accessibilityLabel="Message"
           onSubmit={() => send()}
           style={{
@@ -1158,35 +1194,46 @@ export function Composer(props: ComposerProps = {}) {
           when={listening()}
           else={
             <Row gap={4}>
-              <ActionIcon icon="clip" label="Attach a file" size={32} onPress={addAttachment} />
-              <ChipSelect icon={contextOption().icon ?? "figma"} label={contextOption().value} open={menu() === "context"} onPress={() => menu.set(menu() === "context" ? null : "context")} />
+              {props.footerStart}
+              <If when={showAttachments()}>
+                <ActionIcon icon="clip" label="Attach a file" size={32} onPress={addAttachment} />
+              </If>
+              <If when={contexts().length > 0}>
+                <ChipSelect icon={contextOption().icon ?? "figma"} label={contextOption().value} open={menu() === "context"} onPress={() => menu.set(menu() === "context" ? null : "context")} />
+              </If>
+              {props.toolbar}
               <View style={{ flex: 1 }} />
-              <ChipSelect icon={modeOption().icon ?? "eye"} label={modeOption().value} open={menu() === "mode"} onPress={() => menu.set(menu() === "mode" ? null : "mode")} />
-              <ActionIcon icon="mic" label="Dictate" size={32} onPress={startListening} />
+              <If when={modes().length > 0}>
+                <ChipSelect icon={modeOption().icon ?? "eye"} label={modeOption().value} open={menu() === "mode"} onPress={() => menu.set(menu() === "mode" ? null : "mode")} />
+              </If>
+              <If when={showMic()}>
+                <ActionIcon icon="mic" label="Dictate" size={32} onPress={startListening} />
+              </If>
               <View
                 role="button"
-                accessibilityLabel={busy() ? "Stop" : "Send"}
-                focusable={busy() || canSend()}
-                onPress={busy() ? stop : canSend() ? send : undefined}
+                accessibilityLabel={isBusy() ? "Stop" : "Send"}
+                focusable={isBusy() || canSend()}
+                onPress={isBusy() ? stop : canSend() ? send : undefined}
                 style={{
                   width: 32,
                   height: 32,
                   borderRadius: 999,
                   alignItems: "center",
                   justifyContent: "center",
-                  backgroundColor: busy() || canSend() ? ui().c.accent : ui().c.disFill,
+                  backgroundColor: isBusy() || canSend() ? ui().c.accent : ui().c.disFill,
                   flexShrink: 0,
-                  cursor: busy() || canSend() ? "pointer" : "not-allowed",
+                  cursor: isBusy() || canSend() ? "pointer" : "not-allowed",
                   transitionProperty: "background-color, opacity",
                   transitionDuration: ui().motion.fast,
                   transitionTimingFunction: ui().motion.ease,
                 }}
-                hoverStyle={busy() || canSend() ? { backgroundColor: ui().c.accent2 } : undefined}
+                hoverStyle={isBusy() || canSend() ? { backgroundColor: ui().c.accent2 } : undefined}
                 activeStyle={{ opacity: 0.82 }}
                 focusVisibleStyle={{ outlineWidth: 2, outlineColor: ui().c.lineStrong, outlineOffset: 2 }}
               >
-                <Icon name={busy() ? "stop" : "up"} size={15} color={busy() || canSend() ? ui().c.onAccent : ui().c.dis} />
+                <Icon name={isBusy() ? "stop" : "up"} size={15} color={isBusy() || canSend() ? ui().c.onAccent : ui().c.dis} />
               </View>
+              {props.footerEnd}
             </Row>
           }
         >

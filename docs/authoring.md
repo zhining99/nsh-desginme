@@ -118,6 +118,20 @@ Usage snippets in `src/gallery/entries` must pass representative props, not a ba
 `<MyComponent />`: a reader should see the component's real API and be able to change
 it. Callbacks are written as arrows in the snippet.
 
+### Controlled props（受控约定）
+
+A component that owns a demo state machine may also expose a controlled mode. Read
+controlled props in accessors that are called from JSX (`const value = () => props.value ?? fallback`),
+never `signal(props.value)` at mount: the latter freezes the parent's first value.
+Use `props.value !== undefined` (not truthiness) to decide whether a value is
+controlled, so `""`, `0`, `false` and `[]` are valid controlled states. When controlled,
+do not advance internal state on user input; fire the callback and let the parent
+write the prop back. Timers that belong to the demo (fake busy, auto-play,
+recommendation animations) must not run in controlled mode. Keep the no-props demo
+call site unchanged, and cover both modes in tests — see `controlled.test.tsx` and
+`controlled-harness.tsx` for the parent-driven pattern. The README's "Controlled usage"
+section documents the four composite components that support it.
+
 ## Gallery entry
 
 `src/gallery/entries/<group>.tsx` exports an array:
