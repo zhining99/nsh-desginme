@@ -1,7 +1,8 @@
 // Test-only parent app: drives the controlled APIs with live signals, the way
 // nsh-agent-chat drives them with its own state. Not part of the npm package.
-import { mount, signal } from "nsh";
+import { mount, signal, View } from "nsh";
 import { Col, Pill, Row, T } from "./src/primitives";
+import { ui } from "./src/theme";
 import {
   Composer,
   type ComposerAttachment,
@@ -226,6 +227,7 @@ function TerminalHarness() {
         <Pill size="sm" accessibilityLabel="Add line" onPress={() => lines.set([...lines(), LINES[3]])}>Add line</Pill>
       </Row>
       <TerminalStream
+        testID="terminal-stream"
         lines={lines()}
         shown={shown()}
         state={state()}
@@ -235,6 +237,11 @@ function TerminalHarness() {
         onLine={(line, i) => events.set(`line:${i}`)}
         onComplete={() => events.set("complete")}
       />
+      <View testID="contrast-surface" style={{ backgroundColor: ui().c.surface, padding: 8, gap: 4 }}>
+        <T tone="faint">faint sample</T>
+        <T tone="muted">muted sample</T>
+        <T tone="accent">accent sample</T>
+      </View>
     </Col>
   );
 }

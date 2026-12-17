@@ -35,7 +35,8 @@ export type Tone =
 
 export function toneColor(tone: Tone = "fg"): string {
   const c = ui().c;
-  return c[tone] as string;
+  // Text/icons need the readable foreground accent, not the (possibly dark) fill accent.
+  return c[tone === "accent" ? "accentFg" : tone] as string;
 }
 
 export interface TProps extends Omit<TextProps, "style" | "children"> {

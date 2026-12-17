@@ -161,7 +161,7 @@ const MONO = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
 
 const softLight: Palette = {
   page: "#f7f7f7", stage: "#fafafa", surface: "#ffffff", raised: "#ffffff", strip: "#fafafa",
-  fg: "#171717", fg2: "#525252", muted: "#6a6a6a", faint: "#c4c4c4", rail: "#d4d4d4",
+  fg: "#171717", fg2: "#525252", muted: "#6a6a6a", faint: "#6f6f6f", rail: "#d4d4d4",
   line: "#e8e8e8", fieldLine: "#d4d4d4", lineStrong: "#858585", fieldLineStrong: "#b3b3b3",
   chip: "#f3f3f3", hover: "#ebebeb", press: "#e3e3e3", wash: "#f9f9f9", row: "#fafafa", rowOn: "#f3f3f3",
   soft: "#ececec", softH: "#e3e3e3", ghost: "#f3f3f3", ghostH: "#ebebeb",
@@ -185,7 +185,7 @@ const softLight: Palette = {
 const softDark: Palette = {
   ...softLight,
   page: "#111111", stage: "#1c1c1c", surface: "#262626", raised: "#363636", strip: "#2c2c2c",
-  fg: "#f2f2f2", fg2: "#c9c9c9", muted: "#c0c0c0", faint: "#555555", rail: "#414141",
+  fg: "#f2f2f2", fg2: "#c9c9c9", muted: "#c0c0c0", faint: "#a3a3a3", rail: "#414141",
   line: "#333333", fieldLine: "#747474", lineStrong: "#808080", fieldLineStrong: "#a3a3a3",
   chip: "#303030", hover: "#373737", press: "#3f3f3f", wash: "#2c2c2c", row: "#2a2a2a", rowOn: "#303030",
   soft: "#323232", softH: "#3a3a3a", ghost: "#303030", ghostH: "#373737",
@@ -209,7 +209,7 @@ const softDark: Palette = {
 const bpLight: Palette = {
   ...softLight,
   page: "#f3f3f0", stage: "#fafaf8", surface: "#ffffff", raised: "#ffffff", strip: "#f6f6f3",
-  fg: "#121212", fg2: "#4a4a46", muted: "#666660", faint: "#bdbdb6", rail: "#d2d2cb",
+  fg: "#121212", fg2: "#4a4a46", muted: "#666660", faint: "#6b6b66", rail: "#d2d2cb",
   line: "#e3e3dd", fieldLine: "#d2d2cb", lineStrong: "#858580", fieldLineStrong: "#b0b0a9",
   chip: "#f1f1ed", hover: "#e8e8e3", press: "#dededa", wash: "#f6f6f3", row: "#fafaf8", rowOn: "#f1f1ed",
   soft: "#ebebe6", softH: "#e1e1db", ghost: "#f1f1ed", ghostH: "#e8e8e3",
@@ -224,7 +224,7 @@ const bpLight: Palette = {
 const bpDark: Palette = {
   ...softDark,
   page: "#111111", stage: "#1c1c1c", surface: "#262626", raised: "#363636", strip: "#2c2c2c",
-  fg: "#f2f2f2", fg2: "#c9c9c9", muted: "#c0c0c0", faint: "#555555", rail: "#414141",
+  fg: "#f2f2f2", fg2: "#c9c9c9", muted: "#c0c0c0", faint: "#a3a3a3", rail: "#414141",
   line: "#333333", fieldLine: "#747474", lineStrong: "#80807a", fieldLineStrong: "#a3a3a3",
   chip: "#303030", hover: "#373737", press: "#3f3f3f", wash: "#2c2c2c", row: "#2a2a2a", rowOn: "#303030",
   soft: "#323232", softH: "#3a3a3a", ghost: "#303030", ghostH: "#373737",
@@ -239,7 +239,7 @@ const bpDark: Palette = {
 const studioLight: Palette = {
   ...softLight,
   page: "#f7f7f7", stage: "#f7f7f7", surface: "#ffffff", raised: "#ffffff", strip: "#fafafa",
-  fg: "#0a0a0a", fg2: "#404040", muted: "#6b6b6b", faint: "#d4d4d4", rail: "#e5e5e5",
+  fg: "#0a0a0a", fg2: "#404040", muted: "#6b6b6b", faint: "#6f6f6f", rail: "#e5e5e5",
   line: "#e5e5e5", fieldLine: "#e0e0e0", lineStrong: "#8f8f8f", fieldLineStrong: "#b3b3b3",
   chip: "#f3f3f3", hover: "#ededed", press: "#e6e6e6", wash: "#fafafa", row: "rgba(0,0,0,0.04)", rowOn: "rgba(0,0,0,0.065)",
   soft: "#f3f3f3", softH: "#ededed", ghost: "#ededed", ghostH: "#e6e6e6",
@@ -253,7 +253,7 @@ const studioLight: Palette = {
 const studioDark: Palette = {
   ...softDark,
   page: "#0a0a0a", stage: "#0a0a0a", surface: "#141414", raised: "#1c1c1c", strip: "#181818",
-  fg: "#f5f5f5", fg2: "#cfcfcf", muted: "#bdbdbd", faint: "#474747", rail: "#2e2e2e",
+  fg: "#f5f5f5", fg2: "#cfcfcf", muted: "#bdbdbd", faint: "#a3a3a3", rail: "#2e2e2e",
   line: "#2a2a2a", fieldLine: "#4d4d4d", lineStrong: "#7a7a7a", fieldLineStrong: "#8f8f8f",
   chip: "#1f1f1f", hover: "#232323", press: "#2a2a2a", wash: "#181818", row: "rgba(255,255,255,0.07)", rowOn: "rgba(255,255,255,0.12)",
   soft: "#1f1f1f", softH: "#262626", ghost: "#262626", ghostH: "#2a2a2a",

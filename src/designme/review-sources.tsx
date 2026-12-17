@@ -1675,8 +1675,8 @@ const TERM = {
   head: "#1b1b1b",
   line: "rgba(255,255,255,0.09)",
   fg: "#e8e8e8",
-  dim: "#9a9a9a",
-  faint: "#6c6c6c",
+  dim: "#b8b8b8",
+  faint: "#a3a3a3",
   blue: "#7db1ff",
   green: "#5ed48b",
   red: "#ff8a80",
@@ -1861,20 +1861,15 @@ export function TerminalStream(props: TerminalStreamProps) {
             const item = entry();
             const l = item.line;
             const active = () => currentState() === "running" && item.index === visibleCount() - 1;
-            const mono = { fontFamily: ui().mono, fontSize: 11.5, lineHeight: 19 };
             return (
               <Reveal delay={staggerDelay(i())}>
                 {l.tone === "cmd" ? (
                   <Row gap={7} wrap style={{ minHeight: 19, alignItems: "flex-start" }}>
                     <T size={11.5} mono weight={500} color={TERM.green} style={{ lineHeight: 19, flexShrink: 0 }}>$</T>
-                    {active() ? (
-                      <Shimmer style={[mono, { fontWeight: 500, flex: 1, minWidth: 0 }]}>{l.text.slice(2)}</Shimmer>
-                    ) : (
-                      <T size={11.5} mono weight={500} color={TERM.fg} style={{ lineHeight: 19, flex: 1, minWidth: 0 }}>{l.text.slice(2)}</T>
-                    )}
+                    <T size={11.5} mono weight={500} color={TERM.fg} style={{ lineHeight: 19, flex: 1, minWidth: 0 }}>{l.text.slice(2)}</T>
                   </Row>
                 ) : active() ? (
-                  <Shimmer style={[mono, { flexShrink: 1 }]}>{l.text}</Shimmer>
+                  <T size={11.5} mono color={TERM.dim} style={{ lineHeight: 19, flexShrink: 1 }}>{l.text}</T>
                 ) : (
                   <T size={11.5} mono color={lineColor(l.tone)} style={{ lineHeight: 19, flexShrink: 1 }}>{l.text}</T>
                 )}

@@ -239,3 +239,32 @@ test("terminal stream demo still auto-plays its lines", async () => {
   await app.waitUntil(() => app.texts().some((text) => text.includes("Ran 1 command")));
   expect(app.texts()).toContain("✓ built in 6.1s");
 });
+
+function contrast(foreground: string, background: string | null | undefined): number {
+  const lightness = (value: string | null | undefined) => {
+    const hex = (value ?? "").slice(0, 7);
+    if (!/^#[0-9a-fA-F]{6}$/.test(hex)) throw new Error(`unreadable colour: ${value}`);
+    const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255)
+      .map((channel) => channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [bright, dark] = [lightness(foreground), lightness(background)].sort((a, b) => b - a);
+  return (bright + 0.05) / (dark + 0.05);
+}
+
+for (const scheme of ["dark", "light"] as const) {
+  test(`${scheme} theme tokens and terminal ink stay readable`, async () => {
+    const app = await open("./controlled-harness.tsx", { width: 1000, height: 900, clock: {}, colorScheme: scheme });
+    await app.press("Route terminal");
+    const surface = app.viewStyle("id:contrast-surface")?.backgroundColor;
+    expect(surface).toBeTruthy();
+    for (const text of ["faint sample", "muted sample", "accent sample"]) {
+      expect(contrast(app.spanStyle(`text:${text}`).color, surface)).toBeGreaterThanOrEqual(4.5);
+    }
+    const terminalBg = app.viewStyle("id:terminal-stream")?.backgroundColor;
+    expect(terminalBg).toBe("#151515ff");
+    for (const text of ["> build started", "npm run build"]) {
+      expect(contrast(app.spanStyle(`text:${text}`).color, terminalBg)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+}
