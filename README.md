@@ -82,7 +82,7 @@ designme's values in every style, and dark mode follows the style's own rules.
 
 ## 作为包使用
 
-This repository is also an installable package, `nsh-designme` (v0.3.0). It ships the
+This repository is also an installable package, `nsh-designme` (v0.3.1). It ships the
 TSX sources directly: nsh's bundler reads `package.json` `exports`, so there is no
 `dist/` build step. Install from Git, a local checkout, or a tarball made with
 `bun pm pack`:
@@ -90,7 +90,7 @@ TSX sources directly: nsh's bundler reads `package.json` `exports`, so there is 
 ```sh
 bun add github:zhining99/nsh-desginme          # package name: nsh-designme
 bun add file:/path/to/nsh-desginme             # local checkout
-bun add file:/path/to/nsh-designme-0.3.0.tgz   # packed tarball
+bun add file:/path/to/nsh-designme-0.3.1.tgz   # packed tarball
 ```
 
 The root export carries every component plus the theme helpers; each group has its
@@ -155,7 +155,10 @@ bubbles in that mode. `running` + `onStop` replace that timer with a real Stop b
 hide those chips, and `attachments={[]}` hides the default `brand-guide.pdf`.
 `maxWidth` defaults to 430 and accepts numbers or percentage strings such as
 `"100%"`. Footer slots render in order: `footerStart`, clip, context chip, `toolbar`,
-spacer, mode chip, mic, send/stop, `footerEnd`.
+spacer, mode chip, mic, `beforeSend`, send/stop, `footerEnd`. `beforeSend` is read live
+from props and sits directly left of Send/Stop in both idle and running states, even
+when the mic is hidden; use it for right-side controls such as a model selector or
+context ring. Omitting it keeps the original footer unchanged.
 
 ```tsx
 <Composer
@@ -251,7 +254,7 @@ Not yet controlled (follow-up): `PermissionGate` still uses `initialSelected` /
 
 Verified with nsh 0.9.0 and bun 1.4.5:
 
-- this repo: `nsh check` exit 0, `nsh test` 27 passed, `nsh run --target web` built and
+- this repo: `nsh check` exit 0, `nsh test` 29 passed, `nsh run --target web` built and
   served the gallery (HTTP 200);
 - `bun pm pack`: 142 files — `package.json`, `README.md`, `src/designme/`, `src/icons/`,
   `src/icons.ts`, `src/primitives.tsx`, `src/theme.ts`; no gallery or screenshots;

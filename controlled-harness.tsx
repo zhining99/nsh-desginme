@@ -41,6 +41,7 @@ function ComposerHarness() {
   const contexts = signal<ComposerOption[]>([{ value: "Parent context" }]);
   const modes = signal<ComposerOption[]>([{ value: "Parent mode" }]);
   const chrome = signal(true);
+  const slot = signal("Model: Haiku");
   const sent = signal("none");
   const stopped = signal(false);
   return (
@@ -55,6 +56,7 @@ function ComposerHarness() {
         <Pill size="sm" accessibilityLabel="Running false" onPress={() => running.set(false)}>Running false</Pill>
         <Pill size="sm" accessibilityLabel="Attach file" onPress={() => files.set([{ key: "spec", label: "spec.pdf" }])}>Attach file</Pill>
         <Pill size="sm" accessibilityLabel="Hide demo" onPress={() => { contexts.set([]); modes.set([]); chrome.set(false); }}>Hide demo</Pill>
+        <Pill size="sm" accessibilityLabel="Slot model" onPress={() => slot.set("Model: Sonnet")}>Slot model</Pill>
       </Row>
       <Composer
         value={value()}
@@ -68,6 +70,7 @@ function ComposerHarness() {
         showAttachments={chrome()}
         showMic={chrome()}
         toolbar={<T size={12}>TOOLBAR SLOT</T>}
+        beforeSend={<T testID="before-send" size={12}>{slot()}</T>}
         footerStart={<T size={12}>FOOTER START</T>}
         footerEnd={<T size={12}>FOOTER END</T>}
         maxWidth="100%"

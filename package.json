@@ -1,6 +1,6 @@
 {
   "name": "nsh-designme",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Designme components for Native Shell (nsh), rebuilt in TSX",
   "type": "module",
   "license": "MIT",

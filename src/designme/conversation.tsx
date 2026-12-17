@@ -933,9 +933,12 @@ export interface ComposerProps {
   /** Width of the whole composer; defaults to 430pt, chat may pass "100%" or 760. */
   maxWidth?: number | `${number}%`;
   /** Footer slots: footerStart is leftmost, toolbar sits after the context chip,
-   * footerEnd is rightmost after the send button. All are read live. */
+   * beforeSend sits immediately left of the send/stop button (after the mic),
+   * and footerEnd is rightmost after the send button. All are read live. */
   footerStart?: JSX.Element;
   toolbar?: JSX.Element;
+  /** Right-side control placed directly before Send/Stop, e.g. a model picker. */
+  beforeSend?: JSX.Element;
   footerEnd?: JSX.Element;
   /** Empty arrays hide the context/mode chips and their menus. */
   contexts?: ComposerOption[];
@@ -1209,6 +1212,7 @@ export function Composer(props: ComposerProps = {}) {
               <If when={showMic()}>
                 <ActionIcon icon="mic" label="Dictate" size={32} onPress={startListening} />
               </If>
+              {props.beforeSend}
               <View
                 role="button"
                 accessibilityLabel={isBusy() ? "Stop" : "Send"}

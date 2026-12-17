@@ -56,6 +56,47 @@ test("composer empty chips, attachments and mic toggle with props while slots st
   expect(app.texts()).toContain("FOOTER END");
 });
 
+test("composer beforeSend sits directly left of Send and Stop and follows live props", async () => {
+  const app = await harness();
+  expect(app.texts()).toContain("Model: Haiku");
+  const before = app.layout("id:before-send");
+  const mic = app.layout("label:Dictate");
+  const send = app.layout("label:Send");
+  expect(before).toBeTruthy();
+  expect(before!.x).toBeGreaterThan(mic!.x);
+  expect(before!.x + before!.width).toBeLessThanOrEqual(send!.x);
+  expect(send!.x - (before!.x + before!.width)).toBeLessThanOrEqual(8);
+  expect(Math.abs((before!.y + before!.height / 2) - (send!.y + send!.height / 2))).toBeLessThan(3);
+
+  await app.press("Slot model");
+  expect(app.texts()).toContain("Model: Sonnet");
+  await app.press("Running true");
+  await app.waitFor("label:Stop");
+  expect(app.shows("label:Send")).toBe(false);
+  const stop = app.layout("label:Stop");
+  const busyBefore = app.layout("id:before-send");
+  expect(stop!.x - (busyBefore!.x + busyBefore!.width)).toBeLessThanOrEqual(8);
+  expect(Math.abs((busyBefore!.y + busyBefore!.height / 2) - (stop!.y + stop!.height / 2))).toBeLessThan(3);
+
+  await app.press("Hide demo");
+  expect(app.shows("label:Dictate")).toBe(false);
+  const bareBefore = app.layout("id:before-send");
+  const bareStop = app.layout("label:Stop");
+  expect(bareStop!.x - (bareBefore!.x + bareBefore!.width)).toBeLessThanOrEqual(8);
+  expect(Math.abs((bareBefore!.y + bareBefore!.height / 2) - (bareStop!.y + bareStop!.height / 2))).toBeLessThan(3);
+  expect(app.texts()).toContain("Model: Sonnet");
+});
+
+test("composer without beforeSend keeps the original footer", async () => {
+  const app = await harness();
+  await app.press("Route composer-hidden");
+  expect(app.count("id:before-send")).toBe(0);
+  expect(app.shows("label:Send")).toBe(true);
+  await app.type("label:Message", "plain");
+  await app.submit("label:Message");
+  expect(app.texts()).toContain("SENT:plain");
+});
+
 test("composer hidden thread does not add demo bubbles on send", async () => {
   const app = await harness();
   await app.press("Route composer-hidden");
