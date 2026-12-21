@@ -1175,6 +1175,8 @@ export function Composer(props: ComposerProps = {}) {
           }}
           placeholder={listening() ? "Listening…" : props.placeholder ?? "Ask the design agent, or attach a frame"}
           multiline
+          autoCorrect={false}
+          autoCapitalize="none"
           submitBehavior="submit"
           accessibilityLabel="Message"
           onSubmit={() => send()}
